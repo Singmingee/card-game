@@ -735,8 +735,8 @@
         var t = seen[p.id];
         if (t == null) {
           if (!p.joinedAt) p.joinedAt = now;
-          else if (now - p.joinedAt > 12000) stale.push(p.id);
-        } else if (now - Number(t) > 22000) {
+          else if (now - p.joinedAt > 40000) stale.push(p.id);
+        } else if (now - Number(t) > 120000) {
           stale.push(p.id);
         }
       });
@@ -777,9 +777,9 @@
     delete hostPeers[gid];
     if (pi <= 0) { render(); return; }
     var nm = net.players[pi] ? net.players[pi].name : '친구';
+    sendTo(gid, { t: 'kick', msg: '연결이 끊겨 방에서 나갔어요. 다시 입장해 주세요.' });
     net.players.splice(pi, 1);
     window.FB.del(relayPath('/in/' + gid)).catch(function () {});
-    window.FB.del(relayPath('/out/' + gid)).catch(function () {});
     window.FB.del(relayPath('/seen/' + gid)).catch(function () {});
     if (net.status === 'room') { broadcastRoom(); render(); return; }
     endGameByLeave(nm);
