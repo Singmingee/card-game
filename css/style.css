@@ -1593,10 +1593,11 @@ main{ display: flex; width: 100%; }
 
 /* 모바일: 바 라벨 숨겨 줄 수 줄이기 */
 @media (max-width: 759px){
-  .bar-label{ display: none; }
+  .bar-row > .bar-label{ display: none; }
+  .rank-bar .bar-label{ display: inline; font-size: 10px; }
   .bar-row{ gap: 6px; }
   .seg-btn{ padding: 6px 9px; font-size: 12px; }
-  .bj-seat{ --card-w: 38px; min-width: 78px; }
+  .bj-seat{ --card-w: 44px; min-width: 88px; }
   .bj-table{ gap: 6px; }
   .hint-panel{ padding: 7px 9px; }
   .hint-panel p{ font-size: 11px; }
