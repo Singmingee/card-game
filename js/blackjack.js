@@ -889,6 +889,11 @@
       syncSeg();
       render();
     },
+    reloadProfile: function () {
+      loadState();
+      syncSeg();
+      render();
+    },
     refresh: function () {
       if (state.phase === 'betting' && !state.seats.length) {
         state.chips = CG.store.read().blackjack.chips;

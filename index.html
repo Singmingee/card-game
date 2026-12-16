@@ -21,7 +21,11 @@
       <button class="tab" data-view="lobby">로비</button>
       <button class="tab" data-view="onecard">원카드</button>
       <button class="tab" data-view="blackjack">블랙잭</button>
+      <button class="tab" data-view="online">온라인</button>
     </nav>
+    <button class="account-btn" id="accountBtn" aria-label="계정">
+      <span class="acc-avatar guest">?</span><span class="acc-txt">로그인</span>
+    </button>
     <button class="ghost-btn help-btn" id="helpBtn" aria-label="게임 규칙">? 규칙</button>
   </header>
 
@@ -253,6 +257,12 @@
         </div>
       </div>
     </section>
+    <!-- ══════════════ 온라인 ══════════════ -->
+    <section class="view view-online" id="view-online">
+      <div class="shell on-shell">
+        <div id="onRoot"></div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -269,9 +279,12 @@
 
 <div class="toast-root" id="toastRoot"></div>
 
+<script src="js/vendor/peerjs.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/onecard.js"></script>
 <script src="js/blackjack.js"></script>
+<script src="js/online.js"></script>
+<script src="js/account.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

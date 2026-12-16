@@ -13,10 +13,11 @@
 
   var store = {
     data: null,
+    key: KEY,
     read: function () {
       if (this.data) return this.data;
       var raw = null;
-      try { raw = window.localStorage.getItem(KEY); } catch (e) { raw = null; }
+      try { raw = window.localStorage.getItem(this.key || KEY); } catch (e) { raw = null; }
       var parsed = {};
       if (raw) { try { parsed = JSON.parse(raw) || {}; } catch (e) { parsed = {}; } }
       var data = clone(DEFAULTS);
@@ -35,8 +36,14 @@
       return this.data;
     },
     write: function () {
-      try { window.localStorage.setItem(KEY, JSON.stringify(this.read())); } catch (e) { /* 저장 불가 환경 무시 */ }
+      try { window.localStorage.setItem(this.key || KEY, JSON.stringify(this.read())); } catch (e) { /* 저장 불가 환경 무시 */ }
     },
+    setProfile: function (key) {
+      this.key = key || KEY;
+      this.data = null;
+      return this.read();
+    },
+    profileKey: function () { return this.key || KEY; },
     resetOnecard: function () {
       var d = this.read();
       d.onecard = { wins: 0, losses: 0, games: 0, records: {} };

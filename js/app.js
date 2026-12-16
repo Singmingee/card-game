@@ -7,7 +7,8 @@
   var views = {
     lobby: document.getElementById('view-lobby'),
     onecard: document.getElementById('view-onecard'),
-    blackjack: document.getElementById('view-blackjack')
+    blackjack: document.getElementById('view-blackjack'),
+    online: document.getElementById('view-online')
   };
   var current = 'lobby';
 
@@ -24,6 +25,7 @@
     window.scrollTo(0, 0);
     if (name === 'onecard' && window.OneCard) window.OneCard.onShow();
     if (name === 'blackjack' && window.Blackjack) window.Blackjack.onShow();
+    if (name === 'online' && window.Online) window.Online.onShow();
     if (name === 'lobby') updateLobby();
   }
 
@@ -154,4 +156,8 @@
   CG.openRules = openRules;
   updateLobby();
   show('lobby');
+
+  if (window.Online && window.Online.applyIdentity && window.Account) {
+    window.Online.applyIdentity(window.Account.current());
+  }
 })();

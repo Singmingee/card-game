@@ -1637,3 +1637,391 @@ main{ display: flex; width: 100%; }
 .hint-panel{
   max-width: 100%;
 }
+
+/* ══════════════════ 온라인 친구 대전 ══════════════════ */
+.on-shell{ gap: 10px; }
+.on-panel{ display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 720px; margin: 0 auto; }
+
+.on-card{
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.015));
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.on-card h3{
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-weight: 800;
+}
+.on-field{ display: flex; flex-direction: column; gap: 6px; }
+.on-field > label{ font-size: 11px; color: var(--muted-2); font-weight: 700; }
+.on-input{
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(0,0,0,.35);
+  color: var(--cream);
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+  min-width: 0;
+}
+.on-input::placeholder{ color: var(--muted-2); font-weight: 500; }
+.on-input:focus{ border-color: rgba(232,198,124,.6); box-shadow: 0 0 0 3px rgba(232,198,124,.12); }
+.on-input.code{ letter-spacing: .18em; text-transform: uppercase; font-weight: 800; text-align: center; }
+.on-note{ font-size: 11.5px; color: var(--muted-2); line-height: 1.55; margin: 0; text-align: center; }
+.on-actions{ display: flex; gap: 8px; }
+.on-actions > *{ flex: 1 1 0; }
+
+.room-head{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.room-code{
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.room-code span{ font-size: 11px; color: var(--muted-2); font-weight: 700; }
+.room-code b{
+  font-size: clamp(22px, 6vw, 30px);
+  letter-spacing: .16em;
+  color: var(--gold);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.room-link{
+  font-size: 11px;
+  color: var(--muted);
+  background: rgba(0,0,0,.3);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat-grid{
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+@media (max-width: 380px){
+  .seat-grid{ grid-template-columns: repeat(2, 1fr); }
+}
+.seat{
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: rgba(0,0,0,.25);
+  padding: 9px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 62px;
+  text-align: center;
+}
+.seat.filled{ border-color: rgba(78,211,164,.35); background: rgba(78,211,164,.08); }
+.seat.me{ border-color: rgba(232,198,124,.65); background: rgba(232,198,124,.13); }
+.seat.host .seat-sub{ color: var(--gold); }
+.seat-name{
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--cream);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat-sub{ font-size: 9px; color: var(--muted-2); font-weight: 700; letter-spacing: .04em; }
+.seat.empty .seat-name{ color: var(--muted-2); font-weight: 600; }
+
+/* 온라인 게임 테이블 */
+.on-game{
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.on-table{
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 22px;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 70% at 50% 8%, rgba(255,255,255,.07), transparent 60%),
+    linear-gradient(170deg, var(--felt-1) 0%, var(--felt-2) 55%, var(--felt-3) 100%);
+  border: 1px solid rgba(78,211,164,.12);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), var(--shadow-lg);
+}
+.oopps{
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding-top: 24px;
+}
+.oopp{
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0,0,0,.26);
+  padding: 6px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.oopp.is-turn{
+  border-color: rgba(232,198,124,.7);
+  background: rgba(232,198,124,.1);
+  box-shadow: 0 0 18px rgba(232,198,124,.16);
+}
+.oopp.is-out{ opacity: .42; filter: grayscale(1); }
+.oopp .n{
+  font-size: 10.5px;
+  font-weight: 700;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oopp .c{
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--gold);
+  background: rgba(232,198,124,.14);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+.oopp .t{ font-size: 8.5px; color: var(--red); font-weight: 800; }
+.oopp .t.shout{ color: #10261d; background: linear-gradient(160deg,#f3dca4,#d8b46a); border-radius: 999px; padding: 0 5px; }
+.oopp.isme{ border-color: rgba(232,198,124,.5); }
+
+.on-center{
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+}
+.on-log{
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  font-size: 10.5px;
+  color: var(--muted);
+  min-height: 14px;
+}
+.on-log span{ opacity: .9; }
+.on-log span:last-child{ color: var(--cream); opacity: 1; font-weight: 600; }
+
+.on-me{ display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.on-console{
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.on-turnbar{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0,0,0,.3);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  min-height: 40px;
+}
+.on-turnbar.mine{
+  border-color: rgba(232,198,124,.55);
+  background: rgba(232,198,124,.12);
+  color: var(--cream);
+}
+.on-turnbar b{ color: var(--gold); }
+
+/* 온라인 블랙잭 좌석 스트립 */
+.bj-strip{
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 2px 4px;
+}
+.bj-strip::-webkit-scrollbar{ display: none; }
+.bj-sseat{
+  --card-w: 26px;
+  flex: 0 0 auto;
+  min-width: 92px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0,0,0,.24);
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.bj-sseat.is-turn{ border-color: rgba(232,198,124,.7); background: rgba(232,198,124,.1); }
+.bj-sseat.isme{ border-color: rgba(232,198,124,.45); }
+.bj-sseat .sn{ font-size: 10px; font-weight: 700; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bj-sseat .sc{ font-size: 9.5px; font-weight: 800; color: var(--gold); }
+.bj-sseat .sd{ display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; }
+.bj-sseat .sv{ font-size: 9.5px; font-weight: 800; color: var(--cream); }
+.bj-sseat .sr{ font-size: 9px; font-weight: 800; padding: 0 6px; border-radius: 999px; }
+.bj-sseat .sr.win{ color: #0f2b21; background: linear-gradient(160deg,#8ff0cb,#41bf95); }
+.bj-sseat .sr.lose{ color: #fff; background: rgba(226,96,79,.85); }
+.bj-sseat .sr.push{ color: #0f2436; background: linear-gradient(160deg,#b6dcf7,#75b3dd); }
+.bj-sseat .sr.bj{ color: #10261d; background: linear-gradient(160deg,#f3dca4,#d8b46a); }
+
+.on-result{
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  background: rgba(4,12,10,.86);
+  backdrop-filter: blur(5px);
+  text-align: center;
+  border-radius: inherit;
+  overflow-y: auto;
+}
+.on-result h3{ font-size: clamp(20px,5vw,26px); margin: 0; letter-spacing: -.02em; }
+.on-rank{ width: 100%; max-width: 300px; display: flex; flex-direction: column; gap: 4px; }
+.on-rank div{
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; border-radius: 10px;
+  background: rgba(255,255,255,.05); font-size: 12px;
+}
+.on-rank div.me{ background: rgba(232,198,124,.16); border: 1px solid rgba(232,198,124,.35); color: var(--gold); font-weight: 700; }
+.on-rank .rk{ font-weight: 800; color: var(--gold); width: 14px; font-size: 11px; }
+.on-rank .rv{ margin-left: auto; font-size: 11px; color: var(--muted); }
+.on-badge{
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 10px; font-weight: 800; letter-spacing: .06em;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(111,182,232,.16); color: #b6dcf7; border: 1px solid rgba(111,182,232,.35);
+}
+.on-badge.warn{ background: rgba(226,96,79,.16); color: #ffb3a7; border-color: rgba(226,96,79,.4); }
+
+/* ══════════════════ 계정 ══════════════════ */
+.topbar .account-btn{
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255,255,255,.05);
+  cursor: pointer;
+  max-width: 140px;
+  transition: background .16s, border-color .16s;
+}
+.topbar .account-btn:hover{ background: rgba(255,255,255,.1); }
+.topbar .account-btn.is-on{ border-color: rgba(232,198,124,.5); background: rgba(232,198,124,.1); }
+.acc-avatar{
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(150deg, #f3dca4, #c9a356);
+  color: #10261d;
+  font-size: 11px;
+  font-weight: 800;
+  flex: 0 0 auto;
+}
+.acc-avatar.guest{ background: rgba(255,255,255,.16); color: var(--cream); }
+.acc-avatar.big{ width: 46px; height: 46px; font-size: 20px; }
+.acc-txt{
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--cream);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acc-chips{
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 430px){
+  .topbar .account-btn{ padding: 4px; }
+  .topbar .account-btn .acc-txt,
+  .topbar .account-btn .acc-chips{ display: none; }
+}
+
+.acc-hero{ display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.acc-hero div{ display: flex; flex-direction: column; gap: 2px; }
+.acc-hero b{ font-size: 15px; }
+.acc-hero em{ font-style: normal; font-size: 12px; color: var(--muted); }
+.acc-stats{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.acc-stats > div{
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255,255,255,.04);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.acc-stats span{ font-size: 10.5px; color: var(--muted-2); font-weight: 700; }
+.acc-stats b{ font-size: 18px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.acc-list{ display: flex; flex-direction: column; gap: 7px; margin-bottom: 6px; }
+.acc-item{
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255,255,255,.04);
+  color: var(--cream);
+  text-align: left;
+  cursor: pointer;
+}
+.acc-item:disabled{ opacity: .5; cursor: default; }
+.acc-item.is-on{ border-color: rgba(232,198,124,.55); background: rgba(232,198,124,.12); }
+.acc-item-body{ display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.acc-item-body b{ font-size: 12.5px; }
+.acc-item-body em{ font-style: normal; font-size: 10.5px; color: var(--muted-2); }
+.acc-item .ri-check{ font-size: 10px; font-weight: 800; color: var(--muted-2); }
+.acc-code{ font-size: 11px !important; font-family: ui-monospace, Menlo, monospace; line-height: 1.4; resize: vertical; min-height: 62px; }
+
+/* 좁은 화면에서 탭 4개가 한 줄에 들어가도록 */
+@media (max-width: 430px){
+  .tab{ padding: 6px 7px; font-size: 11.5px; }
+  .help-btn{ padding: 6px 8px; font-size: 11.5px; }
+  .tabs{ gap: 1px; padding: 2px; }
+}
