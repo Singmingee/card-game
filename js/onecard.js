@@ -270,6 +270,10 @@
     for (var i = 0; i < p.hand.length; i++) if (p.hand[i].id === card.id) { idx = i; break; }
     if (idx < 0) return;
 
+    if (!isPlayable(card)) {
+      S.illegal = (S.illegal || []).concat([{ who: nameOf(pi), card: CG.cardName(card), top: CG.cardName(S.discard[S.discard.length - 1]), suit: S.activeSuit }]);
+    }
+
     p.hand.splice(idx, 1);
     S.discard.push(card);
     S.lastPlayed = card;
@@ -704,7 +708,7 @@
         var best = defs.slice().sort(function (a, b) { return attackValue(a) - attackValue(b); })[0];
         return {
           cardId: best.id,
-          html: '<b>' + CG.cardName(best) + '</b>로 막으세요 → ' + next.name + '에게 <b>' + (S.pending + attackValue(best)) + '장</b>이 넘어갑니다.'
+          html: '추천: <b>' + CG.cardName(best) + '</b> 카드로 방어하세요 → ' + next.name + '에게 <b>' + (S.pending + attackValue(best)) + '장</b>이 넘어갑니다.'
         };
       }
       return { html: '막을 공격 카드가 없습니다. <b>' + S.pending + '장 받기</b>가 최선이에요.' };
@@ -721,7 +725,7 @@
     }
     if (nextN <= 3 && attacks.length) {
       var big = attacks.slice().sort(function (a, b) { return attackValue(b) - attackValue(a); })[0];
-      return { cardId: big.id, html: '<b>' + next.name + '</b>가 ' + nextN + '장이라 위험해요. <b>' + CG.cardName(big) + '</b>로 공격하세요 (+' + attackValue(big) + ').' };
+      return { cardId: big.id, html: '<b>' + next.name + '</b>가 ' + nextN + '장이라 위험해요. 추천 카드는 <b>' + CG.cardName(big) + '</b> (+' + attackValue(big) + ' 공격).' };
     }
     if (sevens.length) {
       var suit = majoritySuit(0);
@@ -735,8 +739,8 @@
     return {
       cardId: pick.id,
       html: leavesOne
-        ? '<b>' + CG.cardName(pick) + '</b>를 내면 1장이 남습니다. 누르기 전에 <b>원카드!</b>를 먼저 외치세요.'
-        : '<b>' + CG.cardName(pick) + '</b>를 내면 무늬를 유지하기 좋아요. 공격 카드는 아껴 두세요.'
+        ? '추천 카드는 <b>' + CG.cardName(pick) + '</b> — 내면 1장이 남습니다. 누르기 전에 <b>원카드!</b>를 먼저 외치세요.'
+        : '추천 카드는 <b>' + CG.cardName(pick) + '</b> — 무늬를 유지하기 좋아요. 공격 카드는 아껴 두세요.'
     };
   }
 
@@ -917,7 +921,8 @@
       else { render(); CG.fitHand(el.hand); }
     },
     reset: function () { newGame(playerCount); },
-    restartStats: function () { updateStats(); }
+    restartStats: function () { updateStats(); },
+    debug: function () { return S; }
   };
 
   syncSeg();

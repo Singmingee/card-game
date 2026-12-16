@@ -814,12 +814,12 @@ main{ display: flex; width: 100%; }
 }
 .oc-status{
   flex: 1 1 auto;
+  display: block;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--muted);
   min-height: 34px;
-  display: flex;
-  align-items: center;
+  padding: 7px 0;
 }
 .oc-status b{ color: var(--cream); font-weight: 700; }
 .oc-status .hl{ color: var(--gold); font-weight: 700; }
