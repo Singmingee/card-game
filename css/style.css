@@ -2025,3 +2025,37 @@ main{ display: flex; width: 100%; }
   .help-btn{ padding: 6px 8px; font-size: 11.5px; }
   .tabs{ gap: 1px; padding: 2px; }
 }
+
+/* 주변 방 · 공개 옵션 */
+.on-check{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 0;
+}
+.on-check input{ width: 16px; height: 16px; accent-color: #4ed3a4; }
+.near-item{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 13px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255,255,255,.05);
+  color: var(--cream);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s, background .16s, transform .1s;
+}
+.near-item:hover{ border-color: rgba(232,198,124,.5); background: rgba(232,198,124,.08); }
+.near-item:active{ transform: scale(.995); }
+.near-game{ font-size: 17px; line-height: 1; flex: 0 0 auto; }
+.near-body{ display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.near-body b{ font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.near-body em{ font-style: normal; font-size: 10.5px; color: var(--muted-2); }
+.near-dist{ font-size: 11px; font-weight: 800; color: var(--gold); flex: 0 0 auto; }

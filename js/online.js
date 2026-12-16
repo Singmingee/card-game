@@ -33,7 +33,12 @@
     status: 'entry',     // entry | connecting | room | playing
     state: null,
     hand: [],
-    note: ''
+    note: '',
+    publish: true,
+    geo: null,
+    nearby: [],
+    nearbyState: 'idle',
+    nearbyMsg: ''
   };
 
   var G = null;          // 방장 권위 게임 상태
@@ -42,6 +47,7 @@
   var appliedGid = 0;    // 계정에 이미 반영한 게임
   var events = [];       // 연결 진단 로그
   var keepAlive = null;
+  var roomBeat = null;
   function ev(t) {
     events.push(new Date().toISOString().slice(11, 23) + ' ' + t);
     if (events.length > 60) events.shift();
@@ -130,6 +136,7 @@
         '<h3>닉네임</h3>' +
         '<input class="on-input" id="onName" maxlength="10" placeholder="친구들에게 보일 이름" value="' + esc(net.myName) + '" />' +
       '</div>' +
+      nearbyHTML() +
       '<div class="on-card">' +
         '<h3>방 만들기</h3>' +
         '<div class="on-field"><label>게임</label><div class="seg" id="onGameSeg">' +
@@ -142,6 +149,8 @@
             return '<button class="seg-btn' + (net.max === m ? ' is-active' : '') + '" data-m="' + m + '">' + m + '명</button>';
           }).join('') +
         '</div></div>' +
+        '<label class="on-check"><input type="checkbox" id="onPublish"' + (net.publish ? ' checked' : '') + ' />' +
+        '<span>내 주변 5km에 방 공개</span></label>' +
         '<button class="btn btn-gold" id="onCreate"' + (busy ? ' disabled' : '') + '>방 만들기</button>' +
       '</div>' +
       '<div class="on-card">' +
@@ -152,6 +161,35 @@
       (busy ? '<div class="on-badge">연결 중…</div>' : '') +
       '<p class="on-note">같은 방 코드를 가진 친구끼리 최대 8명까지 함께 플레이합니다. 방장이 게임을 진행하고, 카드는 P2P로만 주고받아요.</p>' +
     '</div>';
+  }
+
+  function nearbyHTML() {
+    var body = '';
+    if (net.nearbyState === 'loading') {
+      body = '<p class="on-note">주변 방을 찾는 중…</p>';
+    } else if (net.nearbyState === 'error') {
+      body = '<p class="on-note">' + esc(net.nearbyMsg || '방 목록을 불러오지 못했어요.') + '</p>' +
+        '<button class="btn" id="onNearbyBtn">다시 찾기</button>';
+    } else if (net.nearbyState === 'done') {
+      if (!net.nearby.length) {
+        body = '<p class="on-note">지금 5km 안에 열린 방이 없어요. 방을 만들거나 초대 링크로 들어가세요.</p>';
+      } else {
+        body = net.nearby.map(function (r) {
+          return '<button class="near-item" data-room="' + esc(r.code) + '">' +
+            '<span class="near-game">' + (r.game === 'blackjack' ? '🎰' : '🃏') + '</span>' +
+            '<span class="near-body"><b>' + esc(r.hostName) + '의 방</b>' +
+            '<em>' + (r.game === 'blackjack' ? '블랙잭' : '원카드') + ' · ' + r.playerCount + '/' + r.maxPlayers + '명</em></span>' +
+            '<span class="near-dist">' + (r.dist != null ? FB.fmtDist(r.dist) : '거리 정보 없음') + '</span>' +
+          '</button>';
+        }).join('');
+      }
+      body += '<p class="on-note">' + (net.geo ? '내 위치 기준 5km 이내 · 최근 60초 내 갱신된 방' : '위치를 사용할 수 없어 거리 없이 표시합니다') + '</p>' +
+        '<button class="btn" id="onNearbyBtn">새로고침</button>';
+    } else {
+      body = '<button class="btn" id="onNearbyBtn">📍 내 위치로 방 찾기</button>' +
+        '<p class="on-note">위치 권한을 허용하면 5km 안에서 대기 중인 친구의 방을 보여 줍니다.</p>';
+    }
+    return '<div class="on-card"><h3>📍 주변 5km 열린 방</h3>' + body + '</div>';
   }
 
   function roomHTML() {
@@ -383,6 +421,25 @@
         net.max = parseInt(b.getAttribute('data-m'), 10);
         render();
       });
+      var pub = q('#onPublish');
+      if (pub) pub.addEventListener('change', function () { net.publish = this.checked; });
+      var near = q('#onNearbyBtn');
+      if (near) near.addEventListener('click', findNearby);
+      var items = root.querySelectorAll('[data-room]');
+      for (var ri = 0; ri < items.length; ri++) {
+        items[ri].addEventListener('click', function () {
+          var code = this.getAttribute('data-room');
+          net.codeInput = code;
+          if (!net.myName || !net.myName.trim()) {
+            CG.toast('닉네임을 먼저 입력해 주세요', 'warn');
+            render();
+            var el2 = root.querySelector('#onName');
+            if (el2) el2.focus();
+            return;
+          }
+          guestJoin();
+        });
+      }
       var create = q('#onCreate');
       if (create) create.addEventListener('click', hostCreate);
       var join = q('#onJoin');
@@ -504,6 +561,80 @@
     });
   }
 
+  /* ══════════════ 주변 방(5km) ══════════════ */
+  function findNearby() {
+    if (!window.FB) { net.nearbyState = 'error'; net.nearbyMsg = '서버 연결을 사용할 수 없어요.'; render(); return; }
+    net.nearbyState = 'loading';
+    render();
+    var done = function (lat, lng) {
+      window.FB.nearby(lat, lng).then(function (list) {
+        net.nearby = list;
+        net.nearbyState = 'done';
+        render();
+      }).catch(function () {
+        net.nearbyState = 'error';
+        net.nearbyMsg = '서버에서 방 목록을 불러오지 못했어요.';
+        render();
+      });
+    };
+    if (net.geo) { done(net.geo.lat, net.geo.lng); return; }
+    if (!navigator.geolocation) { done(null, null); return; }
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        net.geo = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        done(net.geo.lat, net.geo.lng);
+      },
+      function () { done(null, null); },
+      { timeout: 8000, maximumAge: 600000, enableHighAccuracy: false }
+    );
+  }
+
+  function publishRoomInfo() {
+    if (!window.FB || net.mode !== 'host' || !net.code) return;
+    window.FB.publishRoom({
+      code: net.code,
+      peerId: net.myId,
+      hostName: net.myName,
+      game: net.game,
+      maxPlayers: net.max,
+      playerCount: net.players.length,
+      status: net.status === 'playing' ? 'playing' : 'room',
+      lat: net.geo ? net.geo.lat : null,
+      lng: net.geo ? net.geo.lng : null,
+      updatedAt: Date.now()
+    }).catch(function () {});
+    if (roomBeat) clearInterval(roomBeat);
+    roomBeat = setInterval(roomBeatFn, 15000);
+  }
+
+  function roomBeatFn() {
+    if (!window.FB || net.mode !== 'host' || !net.code) return;
+    window.FB.beatRoom(net.code, {
+      updatedAt: Date.now(),
+      playerCount: net.players.length,
+      status: net.status === 'playing' ? 'playing' : 'room'
+    }).catch(function () {});
+  }
+
+  function startPublish() {
+    if (!net.publish) return;
+    if (net.geo) { publishRoomInfo(); return; }
+    if (!navigator.geolocation) { publishRoomInfo(); return; }
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        net.geo = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        publishRoomInfo();
+      },
+      function () { publishRoomInfo(); },
+      { timeout: 8000, maximumAge: 600000, enableHighAccuracy: false }
+    );
+  }
+
+  function unpublishRoom() {
+    if (roomBeat) { clearInterval(roomBeat); roomBeat = null; }
+    if (window.FB && net.code) window.FB.removeRoom(net.code);
+  }
+
   /* ══════════════ 방장: 방 생성 ══════════════ */
   function hostCreate() {
     if (!window.Peer) { failModal('온라인 기능을 불러오지 못했어요', 'PeerJS 라이브러리를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.'); return; }
@@ -548,6 +679,7 @@
         G = null;
         render();
         peer.on('connection', onGuestConn);
+        startPublish();
         if (keepAlive) clearInterval(keepAlive);
         keepAlive = setInterval(function () {
           if (!net.peer) return;
@@ -617,6 +749,7 @@
     };
     net.room = room;
     net.players.forEach(function (p, i) { if (i > 0) sendTo(p.id, { t: 'room', room: room }); });
+    roomBeatFn();
     if (net.status === 'room') render();
   }
 
@@ -1294,6 +1427,7 @@
     net.hand = [];
     if (net.game === 'onecard') ocBegin();
     else bjBegin();
+    roomBeatFn();
   }
 
   function backToRoom() {
@@ -1313,6 +1447,7 @@
 
   function leaveRoom() {
     clearTimers();
+    unpublishRoom();
     if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
     ev('leave');
     G = null;
@@ -1352,6 +1487,10 @@
       net.myName = e.target.value;
       try { window.localStorage.setItem('cardlounge.nick', net.myName); } catch (err) {}
     }
+  });
+
+  window.addEventListener('pagehide', function () {
+    if (net.mode === 'host' && net.code) unpublishRoom();
   });
 
   window.Online = {

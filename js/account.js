@@ -52,6 +52,23 @@
     return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
   }
 
+  /* ── 서버(Firebase) 동기화 ── */
+  var pushTimer = null;
+  function remotePush() {
+    if (!current || !window.FB) return;
+    window.FB.patchUser(current.id, {
+      id: current.id,
+      nick: current.nick,
+      updatedAt: Date.now(),
+      data: CG.store.read()
+    }).catch(function () {});
+  }
+  function schedulePush() {
+    if (!current || !window.FB) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(remotePush, 1200);
+  }
+
   /* ── 세션 ── */
   function applySession(id) {
     auth.session = id || null;
@@ -63,6 +80,7 @@
     if (typeof CG.onStatsChange === 'function') CG.onStatsChange();
     if (window.Online && window.Online.applyIdentity) window.Online.applyIdentity(current);
     renderHeader();
+    schedulePush();
   }
 
   /* ── 헤더 버튼 ── */
@@ -93,21 +111,48 @@
     if (!nick) nick = id;
     var salt = newSalt();
     return hashPw(pw, salt).then(function (hash) {
-      auth.users[id] = { nick: nick, salt: salt, hash: hash, created: Date.now() };
-      saveAuth();
-      applySession(id);
-      return { id: id, nick: nick };
+      var dupCheck = window.FB
+        ? window.FB.loadUser(id).then(function (remote) {
+            if (remote && remote.hash) throw '이미 사용 중인 아이디예요. 다른 아이디를 쓰거나 로그인해 주세요.';
+          }).catch(function (err) {
+            if (typeof err === 'string') throw err;
+          })
+        : Promise.resolve();
+      return dupCheck.then(function () {
+        auth.users[id] = { nick: nick, salt: salt, hash: hash, created: Date.now() };
+        saveAuth();
+        applySession(id);
+        if (window.FB) {
+          window.FB.saveUser(id, {
+            id: id, nick: nick, salt: salt, hash: hash,
+            created: auth.users[id].created, updatedAt: Date.now(), data: CG.store.read()
+          }).catch(function () {});
+        }
+        return { id: id, nick: nick };
+      });
     });
   }
 
   function login(idRaw, pw) {
     var id = normId(idRaw);
-    var u = auth.users[id];
-    if (!u) return Promise.reject('이 기기에 그 아이디가 없어요. 회원가입을 하거나 아이디를 확인해 주세요.');
-    return hashPw(pw, u.salt).then(function (hash) {
-      if (hash !== u.hash) throw '비밀번호가 맞지 않아요.';
-      applySession(id);
-      return { id: id, nick: u.nick };
+    var local = auth.users[id];
+    var remoteP = window.FB
+      ? window.FB.loadUser(id).catch(function () { return null; })
+      : Promise.resolve(null);
+    return remoteP.then(function (remote) {
+      var src = (remote && remote.hash) ? remote : local;
+      if (!src) return Promise.reject('그 아이디를 찾을 수 없어요. 아이디를 확인하거나 회원가입해 주세요.');
+      return hashPw(pw, src.salt).then(function (hash) {
+        if (hash !== src.hash) throw '비밀번호가 맞지 않아요.';
+        auth.users[id] = { nick: src.nick || id, salt: src.salt, hash: src.hash, created: src.created || Date.now() };
+        saveAuth();
+        if (remote && remote.data) {
+          try { window.localStorage.setItem(profileKey(id), JSON.stringify(remote.data)); } catch (e) {}
+        }
+        applySession(id);
+        if (window.FB && (!remote || !remote.data)) remotePush();
+        return { id: id, nick: auth.users[id].nick };
+      });
     });
   }
 
@@ -203,7 +248,7 @@
         '<div class="rule-actions"><button class="btn" id="accLogout">로그아웃</button>' +
         '<button class="btn" id="accSwitch">다른 계정 로그인</button></div>' +
         '<h3>백업</h3>' +
-        '<p class="on-note" style="text-align:left">계정 데이터는 <b>현재 브라우저/기기</b>에 저장됩니다. 다른 기기로 옮기려면 백업 코드를 복사해 가져오세요. 코드에는 계정 정보가 담겨 있으니 공유하지 마세요.</p>' +
+        '<p class="on-note" style="text-align:left">계정의 칩·전적은 <b>서버(Firebase)</b>에 저장되어 다른 기기에서도 이어서 할 수 있어요. 이 브라우저에도 사본이 남습니다. 백업 코드는 서버를 쓸 수 없을 때를 위한 보조 수단이며, 공유하지 마세요.</p>' +
         '<div class="rule-actions"><button class="btn" id="accExport">백업 코드 내보내기</button>' +
         '<button class="btn" id="accImport">백업 코드 불러오기</button></div>' +
         '<textarea class="on-input acc-code" id="accCodeBox" rows="3" placeholder="백업 코드를 붙여넣고 [가져오기]를 누르세요"></textarea>' +
@@ -217,7 +262,7 @@
         '<div class="on-field"><label>비밀번호 확인</label><input class="on-input" id="accPw2" type="password" maxlength="40" /></div>' +
         '<div class="on-field"><label>표시 닉네임 (AI 대전·온라인에서 사용)</label><input class="on-input" id="accNick" maxlength="10" placeholder="예: 승민" /></div>' +
         '<button class="btn btn-gold" id="accSignup">계정 만들기</button>' +
-        '<p class="on-note">비밀번호는 SHA-256 해시로만 저장되고 평문은 저장되지 않아요. 계정 데이터는 현재 브라우저에 저장됩니다.</p>' +
+        '<p class="on-note">비밀번호는 SHA-256 해시로만 저장되고 평문은 저장되지 않아요. 칩·전적은 서버에 저장되어 다른 기기에서도 이어집니다.</p>' +
         '<div class="rule-actions"><button class="btn" id="accToLogin">이미 계정이 있어요</button></div>';
     } else {
       body =
@@ -230,7 +275,7 @@
         '<h3>백업 코드</h3>' +
         '<textarea class="on-input acc-code" id="accCodeBox" rows="3" placeholder="다른 기기에서 내보낸 백업 코드를 붙여넣으세요"></textarea>' +
         '<button class="btn" id="accCodeApply">백업 코드로 로그인</button>' +
-        '<p class="on-note">계정 데이터는 현재 브라우저/기기에 저장됩니다.</p>';
+        '<p class="on-note">서버에 저장된 계정이라 다른 기기에서도 같은 아이디로 이어서 할 수 있어요.</p>';
     }
 
     CG.openModal({
@@ -377,6 +422,7 @@
     CG.store.write = function () {
       origWrite.call(CG.store);
       renderHeader();
+      schedulePush();
     };
   }
 
