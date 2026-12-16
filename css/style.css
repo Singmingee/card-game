@@ -3001,3 +3001,21 @@ main{ display: flex; width: 100%; }
   .on-note{ font-size: 10.5px; }
   .room-seat, .seat{ padding: 6px 5px; }
 }
+
+/* 라이어 힌트 단계 정리 */
+.lr-hints-stage{ justify-content: flex-start; }
+.lr-hints-title{
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold);
+  letter-spacing: -.01em;
+  align-self: flex-start;
+  padding: 2px 4px;
+}
+.lr-hint.pending{ opacity: .62; border-style: dashed; }
+.lr-hint.now{ border-color: rgba(78,211,164,.6); background: rgba(78,211,164,.12); opacity: 1; }
+.lr-hint .lr-wait{ font-style: normal; color: var(--muted-2); }
+.lr-hint .lr-thinking-in{ font-style: normal; color: #a9f4d6; }
+.lr-hints-stage .lr-form{ margin-top: auto; }
+.lr-hints-stage .gk-turnbar{ margin-top: auto; }

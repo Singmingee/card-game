@@ -389,19 +389,22 @@
     } else if (phase === 'hint') {
       var turnPi = p.order[p.hintTurn];
       var turnName = p.players[turnPi] ? p.players[turnPi].name : '';
+      var said = {};
+      p.hints.forEach(function (h) { said[h.pi] = h.text; });
       html += '<div class="lr-stage lr-hints-stage">' +
-        '<div class="lr-hints">' + (p.hints.length
-          ? p.hints.map(function (h) {
-            return '<div class="lr-hint' + (h.pi === me ? ' me' : '') + '">' +
-              '<span class="lr-hn">' + CG.esc(p.players[h.pi] ? p.players[h.pi].name : '') + '</span>' +
-              '<span class="lr-ht">' + CG.esc(h.text) + '</span></div>';
-          }).join('')
-          : '<p class="lr-empty">아직 힌트가 없어요. 첫 번째 사람부터 한 줄씩 말합니다.</p>') +
-        '</div>' +
+        '<div class="lr-hints-title">한 줄 힌트 · ' + CG.esc(turnPi === me ? '내 차례' : turnName + '님 차례') + '</div>' +
+        '<div class="lr-hints">' + p.order.map(function (pi, k) {
+          var pl = p.players[pi] || {};
+          var done = said[pi] != null;
+          var now = pi === turnPi;
+          return '<div class="lr-hint' + (pi === me ? ' me' : '') + (now ? ' now' : '') + (done ? '' : ' pending') + '">' +
+            '<span class="lr-hn">' + (k + 1) + '. ' + CG.esc(pi === me ? '나' : pl.name) + '</span>' +
+            '<span class="lr-ht">' + (done ? CG.esc(said[pi]) : (now ? '<em class="lr-thinking-in">말하는 중…</em>' : '<em class="lr-wait">…</em>')) + '</span></div>';
+        }).join('') + '</div>' +
         (turnPi === me
           ? '<form class="lr-form" id="lrForm"><input type="text" id="lrInput" maxlength="40" placeholder="제시어를 직접 말하지 말고 한 줄로 설명하세요" autocomplete="off" />' +
             '<button class="btn btn-gold" type="submit">말하기</button></form>'
-          : '<div class="gk-turnbar"><b>' + CG.esc(turnName) + '</b>님이 힌트를 말하는 중…</div>') +
+          : '<div class="gk-turnbar mine"><b>' + CG.esc(turnName) + '</b>님이 힌트를 말하는 중…</div>') +
         '</div>';
     } else if (phase === 'vote') {
       var voter = p.voteOrder[p.voteTurn];
