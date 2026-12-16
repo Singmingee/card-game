@@ -2465,7 +2465,7 @@ main{ display: flex; width: 100%; }
   flex-direction: column;
   gap: 5px;
   width: 100%;
-  max-width: 560px;
+  max-width: 680px;
   max-height: 100%;
   overflow-y: auto;
 }
