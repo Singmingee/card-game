@@ -1,0 +1,677 @@
+/* 마피아 — AI 5~8인 · 온라인 4~8인 공용 엔진 (밤/낮 · 경찰 · 의사 · 찬반 투표) */
+(function () {
+  'use strict';
+  var CG = window.CG;
+  var GK = window.GK;
+
+  var ROLE_NAME = { mafia: '마피아', police: '경찰', doctor: '의사', citizen: '시민' };
+
+  function rolePlan(n) {
+    var mafia = n <= 5 ? 1 : (n <= 7 ? 2 : 3);
+    var police = 1;
+    var doctor = n >= 5 ? 1 : 0;
+    var citizens = n - mafia - police - doctor;
+    var list = [];
+    for (var i = 0; i < mafia; i++) list.push('mafia');
+    for (var p = 0; p < police; p++) list.push('police');
+    for (var d = 0; d < doctor; d++) list.push('doctor');
+    for (var c = 0; c < citizens; c++) list.push('citizen');
+    return list;
+  }
+
+  function shuffleIdx(n) {
+    var a = [];
+    for (var i = 0; i < n; i++) a.push(i);
+    return CG.shuffle(a);
+  }
+
+  var CHAT_ACCUSE = [
+    '{n} 어제 말이 좀 이상했어요',
+    '저는 {n}부터 확인해보고 싶어요',
+    '{n}이 너무 조용했어요',
+    '{n} 눈치가 이상하던데요',
+    '일단 {n} 아니면 누구죠?',
+    '{n} 표정이 굳어 있었어요'
+  ];
+  var CHAT_DEFEND = [
+    '저는 시민이에요. 믿어주세요',
+    '저 아니에요, 진짜로',
+    '그렇게 몰면 곤란해요',
+    '제 말 들으면 알 거예요',
+    '저보다 수상한 사람이 있어요'
+  ];
+  var CHAT_NEUTRAL = [
+    '밤에 아무 소리도 못 들었어요',
+    '오늘은 조심해야겠네요',
+    '경찰이 있으면 좋겠다',
+    '일단 상황을 보죠',
+    '누가 먼저 말해볼까요?'
+  ];
+
+  /* ══════════════ 새 게임 ══════════════ */
+  function newGame(players) {
+    var n = players.length;
+    var plan = shuffleArrSilent(rolePlan(n));
+    var ps = players.map(function (p, i) {
+      return { name: p.name, isAI: !!p.isAI, char: p.char || null, role: plan[i] || 'citizen', alive: true, checked: false };
+    });
+    return {
+      players: ps, phase: 'reveal', day: 1,
+      revealOrder: shuffleIdx(n), revealIdx: 0,
+      nightStep: 'mafia', mafiaPick: null, policePick: null, doctorPick: null,
+      policeInfo: {}, victim: null, saved: false,
+      chat: [], chatQueue: [], voteOrder: [], voteTurn: 0, votes: [],
+      trial: null, executed: null, winner: null, myWin: null,
+      log: ['게임 시작 · ' + n + '명 · 마피아 ' + ps.filter(function (p) { return p.role === 'mafia'; }).length + '명']
+    };
+  }
+
+  function shuffleArrSilent(a) { return CG.shuffle(a.slice()); }
+
+  function aliveIdx(s) {
+    var out = [];
+    s.players.forEach(function (p, i) { if (p.alive) out.push(i); });
+    return out;
+  }
+  function aliveMafia(s) { return aliveIdx(s).filter(function (i) { return s.players[i].role === 'mafia'; }); }
+  function aliveNonMafia(s) { return aliveIdx(s).filter(function (i) { return s.players[i].role !== 'mafia'; }); }
+  function nameOf(s, i) { return s.players[i] ? s.players[i].name : ''; }
+  function say(s, pi, text, sys) {
+    s.chat.push({ pi: pi, text: text, sys: !!sys });
+    if (s.chat.length > 120) s.chat.shift();
+  }
+
+  /* ══════════════ 진행 ══════════════ */
+  function advance(s) {
+    var guard = 0;
+    while (guard++ < 300) {
+      if (s.phase === 'over') return { wait: 'end' };
+
+      if (s.phase === 'reveal') {
+        while (s.revealIdx < s.players.length && s.players[s.revealOrder[s.revealIdx]].checked) s.revealIdx++;
+        if (s.revealIdx >= s.players.length) { startNight(s); continue; }
+        var rp = s.revealOrder[s.revealIdx];
+        if (s.players[rp].isAI) return { wait: 'ai', who: rp, delay: 520 };
+        return { wait: 'human', who: rp };
+      }
+
+      if (s.phase === 'night') {
+        if (s.nightStep === 'mafia') {
+          if (s.mafiaPick != null) { s.nightStep = 'police'; continue; }
+          var maf = aliveMafia(s);
+          if (!maf.length) { s.nightStep = 'police'; continue; }
+          var humanMaf = maf.filter(function (i) { return !s.players[i].isAI; });
+          if (humanMaf.length) return { wait: 'human', who: humanMaf[0] };
+          return { wait: 'ai', who: maf[0], delay: 1000 };
+        }
+        if (s.nightStep === 'police') {
+          if (s.policePick != null || !hasRoleAlive(s, 'police')) { s.nightStep = 'doctor'; continue; }
+          var pol = aliveIdx(s).filter(function (i) { return s.players[i].role === 'police'; });
+          if (!pol.length) { s.nightStep = 'doctor'; continue; }
+          if (!s.players[pol[0]].isAI) return { wait: 'human', who: pol[0] };
+          return { wait: 'ai', who: pol[0], delay: 900 };
+        }
+        if (s.nightStep === 'doctor') {
+          if (s.doctorPick != null || !hasRoleAlive(s, 'doctor')) { morning(s); continue; }
+          var doc = aliveIdx(s).filter(function (i) { return s.players[i].role === 'doctor'; });
+          if (!doc.length) { morning(s); continue; }
+          if (!s.players[doc[0]].isAI) return { wait: 'human', who: doc[0] };
+          return { wait: 'ai', who: doc[0], delay: 900 };
+        }
+        return { wait: 'time', delay: 600 };
+      }
+
+      if (s.phase === 'morning') {
+        if (!s.morningDone) { s.morningDone = true; return { wait: 'time', delay: 1500 }; }
+        s.morningDone = false;
+        s.phase = 'day';
+        s.chatQueue = buildChatQueue(s);
+        continue;
+      }
+
+      if (s.phase === 'day') {
+        if (s.chatQueue.length) {
+          var msg = s.chatQueue.shift();
+          say(s, msg.pi, msg.text);
+          return { wait: 'time', delay: 950 };
+        }
+        if (s.dayAuto) { s.dayAuto = false; s.phase = 'vote'; continue; }
+        var aliveHuman = aliveIdx(s).some(function (i) { return !s.players[i].isAI; });
+        if (!aliveHuman) {
+          s.voteOrder = shuffleArrSilent(aliveIdx(s));
+          s.voteTurn = 0;
+          s.votes = [];
+          s.phase = 'vote';
+          say(s, -1, '지목 투표를 시작합니다', true);
+          continue;
+        }
+        return { wait: 'human', who: -1 };
+      }
+
+      if (s.phase === 'vote') {
+        if (s.voteTurn >= s.voteOrder.length) { toTrial(s); continue; }
+        var vp = s.voteOrder[s.voteTurn];
+        if (!s.players[vp] || !s.players[vp].alive) { s.voteTurn++; continue; }
+        if (s.players[vp].isAI) return { wait: 'ai', who: vp, delay: 850 };
+        return { wait: 'human', who: vp };
+      }
+
+      if (s.phase === 'trial') {
+        if (!s.trial) { nightAgain(s); continue; }
+        if (s.trial.verdict) {
+          if (s.trial.verdict.yes > s.trial.verdict.no) {
+            var t = s.trial.target;
+            s.players[t].alive = false;
+            s.executed = { pi: t, role: s.players[t].role };
+            say(s, -1, nameOf(s, t) + '님이 처형되었습니다 · ' + ROLE_NAME[s.players[t].role], true);
+            s.trial = null;
+            if (checkEnd(s)) return { wait: 'end' };
+            nightAgain(s);
+            continue;
+          }
+          say(s, -1, '처형이 부결되었습니다', true);
+          s.trial = null;
+          nightAgain(s);
+          continue;
+        }
+        var pendingVerdict = s.trial;
+        var need = aliveIdx(s).filter(function (i) {
+          return pendingVerdict.votes.every(function (v) { return v.pi !== i; });
+        });
+        if (!need.length) {
+          var yes = pendingVerdict.votes.filter(function (v) { return v.ok; }).length;
+          var no = pendingVerdict.votes.length - yes;
+          s.trial.verdict = { yes: yes, no: no };
+          continue;
+        }
+        var vpi = need[0];
+        if (s.players[vpi].isAI) return { wait: 'ai', who: vpi, delay: 800 };
+        return { wait: 'human', who: vpi };
+      }
+
+      return { wait: 'end' };
+    }
+    return { wait: 'end' };
+  }
+
+  function hasRoleAlive(s, role) {
+    return aliveIdx(s).some(function (i) { return s.players[i].role === role; });
+  }
+
+  function startNight(s) {
+    s.phase = 'night';
+    s.nightStep = 'mafia';
+    s.mafiaPick = null;
+    s.policePick = null;
+    s.doctorPick = null;
+    s.morningDone = false;
+    s.votes = [];
+    s.voteTurn = 0;
+    s.trial = null;
+    s.voteOrder = shuffleArrSilent(aliveIdx(s));
+    say(s, -1, '밤이 되었습니다 · ' + s.day + '일차', true);
+  }
+
+  function morning(s) {
+    s.phase = 'morning';
+    s.morningDone = false;
+    var victim = s.mafiaPick;
+    var savedByDoctor = victim != null && s.doctorPick === victim;
+    s.saved = savedByDoctor;
+    if (victim == null) {
+      s.victim = null;
+      say(s, -1, '아침이 밝았습니다 · 아무 일도 없었어요', true);
+    } else if (savedByDoctor) {
+      s.victim = null;
+      say(s, -1, '아침이 밝았습니다 · 의사가 ' + nameOf(s, victim) + '님을 살렸습니다!', true);
+    } else {
+      s.players[victim].alive = false;
+      s.victim = victim;
+      say(s, -1, '아침이 밝았습니다 · ' + nameOf(s, victim) + '님이 마피아에게 살해됐습니다', true);
+    }
+    if (checkEnd(s)) return;
+    var pol = aliveIdx(s).filter(function (i) { return s.players[i].role === 'police'; });
+    if (pol.length && s.policePick != null && !s.players[pol[0]].isAI) {
+      s.policeInfo[s.policePick] = s.players[s.policePick].role;
+      say(s, -1, '경찰 조사 결과가 도착했습니다', true);
+    }
+  }
+
+  function nightAgain(s) {
+    s.day++;
+    startNight(s);
+  }
+
+  function checkEnd(s) {
+    var maf = aliveMafia(s).length;
+    var other = aliveNonMafia(s).length;
+    if (maf === 0) { finish(s, 'citizen'); return true; }
+    if (maf >= other) { finish(s, 'mafia'); return true; }
+    return false;
+  }
+
+  function finish(s, winner) {
+    s.winner = winner;
+    s.phase = 'over';
+    var me = s.players[0];
+    s.myWin = me.role === 'mafia' ? winner === 'mafia' : winner === 'citizen';
+    say(s, -1, winner === 'mafia' ? '마피아 승리!' : '시민 승리!', true);
+    var d = CG.store.read().mafia;
+    d.games = (d.games || 0) + 1;
+    if (s.myWin) d.wins = (d.wins || 0) + 1; else d.losses = (d.losses || 0) + 1;
+    CG.store.write();
+    if (typeof CG.onStatsChange === 'function') CG.onStatsChange();
+  }
+
+  function toTrial(s) {
+    var count = {};
+    s.votes.forEach(function (v) { count[v.target] = (count[v.target] || 0) + 1; });
+    var max = 0, top = [];
+    Object.keys(count).forEach(function (k) {
+      var v = count[k];
+      if (v > max) { max = v; top = [Number(k)]; }
+      else if (v === max) top.push(Number(k));
+    });
+    s.tally = { count: count, max: max, top: top };
+    if (!top.length || top.length > 1) {
+      s.trial = null;
+      say(s, -1, top.length > 1 ? '지목이 갈렸습니다 · 오늘은 처형 없이 밤이 옵니다' : '아무도 지목되지 않았습니다', true);
+      s.phase = 'trial';
+      return;
+    }
+    s.trial = { target: top[0], votes: [], verdict: null };
+    say(s, -1, nameOf(s, top[0]) + '님이 최다 지목을 받았습니다 · 처형 찬반 투표', true);
+    s.phase = 'trial';
+  }
+
+  /* ══════════════ AI ══════════════ */
+  function buildChatQueue(s) {
+    var q = [];
+    aliveIdx(s).forEach(function (i) {
+      if (!s.players[i].isAI) return;
+      q.push({ pi: i, text: aiLine(s, i) });
+      if (Math.random() < 0.45) q.push({ pi: i, text: aiLine(s, i) });
+    });
+    return q;
+  }
+
+  function aiLine(s, pi) {
+    var p = s.players[pi];
+    var others = aliveIdx(s).filter(function (i) { return i !== pi; });
+    if (!others.length) return CG.rand(CHAT_NEUTRAL);
+    var target = CG.rand(others);
+    if (p.role === 'mafia') {
+      var nonMaf = others.filter(function (i) { return s.players[i].role !== 'mafia'; });
+      if (nonMaf.length && Math.random() < 0.7) target = CG.rand(nonMaf);
+      return CG.rand(CHAT_ACCUSE).replace('{n}', nameOf(s, target));
+    }
+    if (p.role === 'police') {
+      var known = null;
+      Object.keys(s.policeInfo).forEach(function (k) {
+        if (s.policeInfo[k] === 'mafia' && s.players[Number(k)].alive) known = Number(k);
+      });
+      if (known != null) return nameOf(s, known) + '님은 마피아예요. 조사로 확인했습니다';
+      return CG.rand(CHAT_ACCUSE).replace('{n}', nameOf(s, target));
+    }
+    if (Math.random() < 0.45) return CG.rand(CHAT_DEFEND);
+    if (Math.random() < 0.4) return CG.rand(CHAT_NEUTRAL);
+    return CG.rand(CHAT_ACCUSE).replace('{n}', nameOf(s, target));
+  }
+
+  function aiPickTarget(s, pi) {
+    var others = aliveIdx(s).filter(function (i) { return i !== pi; });
+    var p = s.players[pi];
+    if (p.role === 'mafia') {
+      var nonMaf = others.filter(function (i) { return s.players[i].role !== 'mafia'; });
+      return nonMaf.length ? CG.rand(nonMaf) : (others.length ? CG.rand(others) : null);
+    }
+    if (p.role === 'police') {
+      var un = others.filter(function (i) { return s.policeInfo[i] == null; });
+      return un.length ? CG.rand(un) : (others.length ? CG.rand(others) : null);
+    }
+    return others.length ? CG.rand(others) : null;
+  }
+
+  function aiAction(s, pi) {
+    if (s.phase === 'reveal') return { t: 'reveal' };
+    if (s.phase === 'night') {
+      var target = aiPickTarget(s, pi);
+      if (target == null) target = pi;
+      if (s.nightStep === 'mafia') return { t: 'mafia', target: target };
+      if (s.nightStep === 'police') return { t: 'police', target: target };
+      if (s.nightStep === 'doctor') {
+        var self = Math.random() < 0.35;
+        return { t: 'doctor', target: self ? pi : target };
+      }
+    }
+    if (s.phase === 'vote') {
+      var t = aiVoteTarget(s, pi);
+      return { t: 'vote', target: t };
+    }
+    if (s.phase === 'trial') {
+      var tr = s.trial;
+      if (!tr) return null;
+      var ok;
+      if (s.players[pi].role === 'mafia') ok = s.players[tr.target].role !== 'mafia';
+      else ok = s.players[pi].role === 'police' && s.policeInfo[tr.target] === 'mafia' ? true : Math.random() < 0.62;
+      return { t: 'verdict', ok: ok };
+    }
+    return null;
+  }
+
+  function aiVoteTarget(s, pi) {
+    var others = aliveIdx(s).filter(function (i) { return i !== pi; });
+    if (!others.length) return pi;
+    var me = s.players[pi];
+    if (me.role === 'mafia') {
+      var nonMaf = others.filter(function (i) { return s.players[i].role !== 'mafia'; });
+      return nonMaf.length ? CG.rand(nonMaf) : CG.rand(others);
+    }
+    if (me.role === 'police') {
+      var known = null;
+      Object.keys(s.policeInfo).forEach(function (k) {
+        if (s.policeInfo[k] === 'mafia' && s.players[Number(k)].alive) known = Number(k);
+      });
+      if (known != null) return known;
+    }
+    /* 대화에서 지목된 사람을 조금 더 의심 */
+    var score = {};
+    others.forEach(function (i) { score[i] = Math.random(); });
+    s.chat.slice(-10).forEach(function (c) {
+      others.forEach(function (i) {
+        if (c.text && c.text.indexOf(nameOf(s, i)) >= 0) score[i] += 0.35;
+      });
+    });
+    var best = others[0];
+    others.forEach(function (i) { if (score[i] > score[best]) best = i; });
+    return best;
+  }
+
+  /* ══════════════ 액션 ══════════════ */
+  function canAct(s, pi, a) {
+    if (!a || s.phase === 'over') return false;
+    if (a.t === 'reveal') return s.phase === 'reveal' && s.revealOrder[s.revealIdx] === pi;
+    if (a.t === 'chat') return s.phase === 'day' && s.players[pi] && s.players[pi].alive;
+    if (a.t === 'voteStart') return s.phase === 'day' && s.players[pi] && s.players[pi].alive;
+    if (a.t === 'mafia' || a.t === 'police' || a.t === 'doctor') {
+      if (s.phase !== 'night') return false;
+      var needStep = { mafia: 'mafia', police: 'police', doctor: 'doctor' }[a.t];
+      if (s.nightStep !== needStep) return false;
+      var role = { mafia: 'mafia', police: 'police', doctor: 'doctor' }[a.t];
+      return s.players[pi].role === role && s.players[pi].alive;
+    }
+    if (a.t === 'vote') return s.phase === 'vote' && s.voteOrder[s.voteTurn] === pi;
+    if (a.t === 'verdict') {
+      if (s.phase !== 'trial' || !s.trial || s.trial.verdict) return false;
+      return !s.trial.votes.some(function (v) { return v.pi === pi; });
+    }
+    return false;
+  }
+
+  function apply(s, pi, a) {
+    if (a.t === 'reveal') {
+      s.players[pi].checked = true;
+      while (s.revealIdx < s.players.length && s.players[s.revealOrder[s.revealIdx]].checked) s.revealIdx++;
+      return;
+    }
+    if (a.t === 'chat') {
+      var text = String(a.text || '').trim().slice(0, 80);
+      if (!text) return;
+      say(s, pi, text);
+      return;
+    }
+    if (a.t === 'voteStart') {
+      s.dayAuto = true;
+      s.voteOrder = shuffleArrSilent(aliveIdx(s));
+      s.voteTurn = 0;
+      s.votes = [];
+      s.phase = 'vote';
+      say(s, -1, '지목 투표를 시작합니다', true);
+      return;
+    }
+    if (a.t === 'mafia') { s.mafiaPick = Number(a.target); return; }
+    if (a.t === 'police') {
+      s.policePick = Number(a.target);
+      s.policeInfo[s.policePick] = s.players[s.policePick].role;
+      return;
+    }
+    if (a.t === 'doctor') { s.doctorPick = Number(a.target); return; }
+    if (a.t === 'vote') {
+      if (s.votes.some(function (v) { return v.pi === pi; })) return;
+      s.votes.push({ pi: pi, target: Number(a.target) });
+      s.voteTurn++;
+      return;
+    }
+    if (a.t === 'verdict') {
+      if (!s.trial || s.trial.verdict) return;
+      if (s.trial.votes.some(function (v) { return v.pi === pi; })) return;
+      s.trial.votes.push({ pi: pi, ok: !!a.ok });
+      return;
+    }
+  }
+
+  /* ══════════════ 공개/비밀 ══════════════ */
+  function pub(s) {
+    var showAll = s.phase === 'over';
+    return {
+      players: s.players.map(function (p, i) {
+        return {
+          name: p.name, isAI: p.isAI, alive: p.alive, checked: p.checked,
+          role: showAll ? p.role : null,
+          char: p.char ? { initial: p.char.initial, hue: p.char.hue } : null,
+          voted: s.votes.some(function (v) { return v.pi === i; })
+        };
+      }),
+      phase: s.phase, day: s.day, nightStep: s.nightStep,
+      revealOrder: s.revealOrder, revealIdx: s.revealIdx,
+      chat: s.chat, voteOrder: s.voteOrder, voteTurn: s.voteTurn,
+      votes: (s.phase === 'trial' || s.phase === 'over') ? s.votes : [],
+      tally: s.tally || null,
+      trial: s.trial ? { target: s.trial.target, votes: s.trial.votes, verdict: s.trial.verdict } : null,
+      executed: s.executed, winner: s.winner, myWin: s.myWin,
+      saved: s.saved, victim: s.victim,
+      stats: (function () { var d = CG.store.read().mafia; return { wins: d.wins || 0, losses: d.losses || 0 }; })()
+    };
+  }
+
+  function priv(s, pi) {
+    var p = s.players[pi];
+    if (!p) return null;
+    return {
+      role: p.role, alive: p.alive,
+      mafia: aliveMafia(s).map(function (i) { return s.players[i].name; }),
+      policeInfo: s.policeInfo
+    };
+  }
+
+  /* ══════════════ 화면 ══════════════ */
+  function view(p, my, me) {
+    if (!p) return '';
+    var night = p.phase === 'night';
+    var html = '<div class="mf-view' + (night ? ' is-night' : '') + '">';
+    html += '<div class="mf-sky"><span class="mf-moon">' + (night ? '🌙' : '☀️') + '</span>' +
+      '<span class="mf-daylbl">' + p.day + '일차 · ' + phaseLabel(p.phase) + '</span>' +
+      '<span class="lr-stat">' + p.stats.wins + '승 ' + p.stats.losses + '패</span></div>';
+
+    /* 내 역할 */
+    if (my && p.phase !== 'reveal') {
+      html += '<div class="mf-myrole ' + my.role + '">' +
+        '<span>내 역할</span><b>' + ROLE_NAME[my.role] + '</b>' +
+        (my.role === 'mafia' ? '<em>동료: ' + CG.esc(my.mafia.filter(function (n) { return n !== p.players[me].name; }).join(', ') || '없음') + '</em>' : '') +
+        (my.role === 'police' ? '<em>밤마다 한 명을 조사할 수 있어요</em>' : '') +
+        (my.role === 'doctor' ? '<em>밤마다 한 명을 치료할 수 있어요</em>' : '') +
+        '</div>';
+    }
+
+    html += '<div class="mf-players">' + p.players.map(function (pl, i) {
+      var cls = 'mf-pl' + (pl.alive ? '' : ' is-dead') + (i === me ? ' is-me' : '');
+      if (p.phase === 'vote' && p.voteOrder[p.voteTurn] === i) cls += ' is-turn';
+      return '<div class="' + cls + '">' + GK.avatar(pl.name, pl.char) +
+        '<span class="mf-nm">' + CG.esc(i === me ? pl.name + ' (나)' : pl.name) + '</span>' +
+        (pl.alive ? '' : '<span class="mf-dead">☠</span>') +
+        (pl.role ? '<span class="lr-role ' + pl.role + '">' + ROLE_NAME[pl.role] + '</span>' : '') +
+        '</div>';
+    }).join('') + '</div>';
+
+    if (p.phase === 'reveal') {
+      var myTurn = p.revealOrder[p.revealIdx] === me;
+      var flipped = p.players[me] && p.players[me].checked;
+      html += '<div class="lr-stage"><div class="lr-card-wrap">' +
+        '<div class="lr-card' + (flipped ? ' is-flipped' : '') + '"' + (myTurn && !flipped ? ' data-act=\'{"t":"reveal"}\'' : '') + '>' +
+          '<div class="lr-face back"><span class="lr-card-mark">?</span><small>탭해서 확인</small></div>' +
+          '<div class="lr-face front ' + (my ? my.role : 'citizen') + '">' +
+            '<small>당신의 역할</small><b>' + (my ? ROLE_NAME[my.role] : '시민') + '</b>' +
+            '<span class="lr-hint-word">' + roleTip(my ? my.role : 'citizen') + '</span>' +
+          '</div></div></div>' +
+        '<p class="lr-tip">' + (myTurn && !flipped ? '내 역할 카드를 눌러 확인하세요.' : '다른 참가자가 확인하는 중…') + '</p></div>';
+    } else if (p.phase === 'night') {
+      html += nightPanel(p, my, me);
+    } else if (p.phase === 'morning') {
+      html += '<div class="mf-morning"><div class="mf-sun"></div>' +
+        '<b>아침이 밝았습니다</b><p>' + CG.esc((p.chat[p.chat.length - 1] || {}).text || '') + '</p></div>';
+    } else if (p.phase === 'day' || p.phase === 'vote' || p.phase === 'trial') {
+      html += chatPanel(p, my, me);
+    } else if (p.phase === 'over') {
+      var rows = p.players.map(function (pl, i) {
+        return '<div class="gk-r-row' + (i === me ? ' me' : '') + '"><span class="k">' + CG.esc(pl.name) + '</span>' +
+          '<span class="v">' + ROLE_NAME[pl.role] + (pl.alive ? '' : ' ☠') + '</span></div>';
+      }).join('');
+      html += GK.resultOverlay(p.myWin, p.myWin ? '승리!' : '패배',
+        p.winner === 'mafia' ? '마피아 승리' : '시민 승리', rows,
+        '<button class="btn btn-gold" data-restart="1">다시 하기</button><button class="btn" data-view="lobby">로비로</button>');
+      html += chatPanel(p, my, me, true);
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function roleTip(role) {
+    return ({
+      mafia: '밤마다 시민 한 명을 노립니다. 정체를 숨기세요',
+      police: '밤마다 한 명을 조사해 마피아인지 알아냅니다',
+      doctor: '밤마다 한 명을 치료해 마피아의 공격을 막습니다',
+      citizen: '낮에 토론과 투표로 마피아를 찾아내세요'
+    })[role] || '';
+  }
+
+  function nightPanel(p, my, me) {
+    var step = p.nightStep;
+    var html = '<div class="mf-night">';
+    if (!my || !my.alive) {
+      return html + '<div class="mf-sleep">당신은 잠들었습니다… <span class="mf-stars">✦ ✧ ✦</span></div></div>';
+    }
+    var isMafia = my.role === 'mafia';
+    var isPolice = my.role === 'police';
+    var isDoctor = my.role === 'doctor';
+    var myStep = (step === 'mafia' && isMafia) || (step === 'police' && isPolice) || (step === 'doctor' && isDoctor);
+
+    html += '<div class="mf-stepbar">' + (myStep
+      ? ({ mafia: '마피아 · 제거할 사람을 고르세요', police: '경찰 · 조사할 사람을 고르세요', doctor: '의사 · 치료할 사람을 고르세요' })[step]
+      : '마을이 조용합니다… 다른 역할이 움직이는 중') + '</div>';
+
+    if (myStep) {
+      html += '<div class="mf-targets">';
+      p.players.forEach(function (pl, i) {
+        if (i === me) return;
+        if (!pl.alive) return;
+        if (step === 'mafia' && pl.role === 'mafia') return;
+        var act = step === 'mafia' ? 'mafia' : (step === 'police' ? 'police' : 'doctor');
+        html += '<button class="mf-target" data-act=\'{"t":"' + act + '","target":' + i + '}\'>' +
+          GK.avatar(pl.name, pl.char) + '<span>' + CG.esc(pl.name) + '</span></button>';
+      });
+      html += '</div>';
+    } else {
+      html += '<div class="mf-sleep">잠든 마을 · 밤이 지나갑니다 <span class="mf-stars">✦ ✧ ✦</span></div>';
+    }
+    if (isPolice && Object.keys(my.policeInfo || {}).length) {
+      html += '<div class="mf-info"><b>조사 기록</b>' + Object.keys(my.policeInfo).map(function (k) {
+        var pl = p.players[Number(k)];
+        if (!pl) return '';
+        return '<span>' + CG.esc(pl.name) + ' · ' + ROLE_NAME[my.policeInfo[k]] + '</span>';
+      }).join('') + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function chatPanel(p, my, me, readOnly) {
+    var html = '<div class="mf-chat-wrap"><div class="mf-chat" id="mfChat">' +
+      p.chat.map(function (c) {
+        if (c.sys) return '<div class="mf-sys">' + CG.esc(c.text) + '</div>';
+        return '<div class="mf-msg' + (c.pi === me ? ' me' : '') + '"><b>' + CG.esc(p.players[c.pi] ? p.players[c.pi].name : '') + '</b>' +
+          '<span>' + CG.esc(c.text) + '</span></div>';
+      }).join('') + '</div>';
+
+    if (p.phase === 'vote') {
+      var voter = p.voteOrder[p.voteTurn];
+      var mine = voter === me;
+      html += '<div class="gk-turnbar' + (mine ? ' mine' : '') + '">' +
+        (mine ? '마피아라고 생각하는 사람을 지목하세요' : '<b>' + CG.esc(p.players[voter] ? p.players[voter].name : '') + '</b>님이 지목하는 중…') + '</div>' +
+        '<div class="lr-vote-grid">' + p.players.map(function (pl, i) {
+          if (i === me || !pl.alive) return '';
+          var dis = mine ? '' : ' disabled';
+          return '<button class="lr-vote-btn' + dis + '" data-act=\'{"t":"vote","target":' + i + '}\'' + dis + '>' +
+            GK.avatar(pl.name, pl.char) + '<span>' + CG.esc(pl.name) + '</span>' +
+            (pl.voted ? '<em class="lr-tag ok">투표</em>' : '') + '</button>';
+        }).join('') + '</div>';
+    } else if (p.phase === 'trial' && p.trial) {
+      var tr = p.trial;
+      html += '<div class="mf-trial"><b>' + CG.esc(p.players[tr.target].name) + '</b>님을 처형할까요?' +
+        '<div class="mf-trial-votes">찬성 ' + tr.votes.filter(function (v) { return v.ok; }).length +
+        ' · 반대 ' + tr.votes.filter(function (v) { return !v.ok; }).length + '</div>';
+      if (!tr.verdict && my && my.alive && !tr.votes.some(function (v) { return v.pi === me; })) {
+        html += '<div class="bm-dec-btns"><button class="btn btn-danger" data-act=\'{"t":"verdict","ok":true}\'>찬성 (처형)</button>' +
+          '<button class="btn" data-act=\'{"t":"verdict","ok":false}\'>반대</button></div>';
+      } else if (tr.verdict) {
+        html += '<div class="mf-trial-result">' + (tr.verdict.yes > tr.verdict.no ? '처형되었습니다' : '부결되었습니다') + '</div>';
+      } else {
+        html += '<div class="mf-trial-wait">다른 참가자가 투표하는 중…</div>';
+      }
+      html += '</div>';
+    } else if (p.phase === 'day' && !readOnly) {
+      if (my && my.alive) {
+        html += '<form class="lr-form" id="mfForm"><input type="text" id="mfInput" maxlength="80" placeholder="추리하거나 변호하세요 (예: 저는 시민이에요)" autocomplete="off" />' +
+          '<button class="btn btn-gold" type="submit">보내기</button></form>' +
+          '<button class="btn btn-danger mf-votebtn" data-act=\'{"t":"voteStart"}\'>지목 투표 시작</button>';
+      } else {
+        html += '<div class="mf-deadnote">당신은 사망했습니다 · 관전 중</div>';
+      }
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function phaseLabel(ph) {
+    return ({ reveal: '역할 확인', night: '밤', morning: '아침', day: '낮 토론', vote: '지목 투표', trial: '처형 찬반', over: '결과' })[ph] || '';
+  }
+
+  function afterRender(root, api) {
+    var form = root.querySelector('#mfForm');
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var inp = root.querySelector('#mfInput');
+        var v = inp ? inp.value.trim() : '';
+        if (!v) return;
+        api.act({ t: 'chat', text: v });
+      });
+    }
+    var chat = root.querySelector('#mfChat');
+    if (chat) chat.scrollTop = chat.scrollHeight;
+  }
+
+  window.Mafia = {
+    id: 'mafia',
+    title: '마피아',
+    players: { min: 4, max: 8, def: 6 },
+    newGame: newGame,
+    advance: advance,
+    apply: apply,
+    canAct: canAct,
+    aiAction: aiAction,
+    pub: pub,
+    priv: priv,
+    view: view,
+    afterRender: afterRender
+  };
+})();

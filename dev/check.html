@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>뷰포트 레이아웃 검사 — 카드 라운지</title>
+<style>
+  html,body{ margin:0; background:#1b1b1f; color:#e8e8ee; font:13px/1.4 system-ui,sans-serif; }
+  #wrap{ position:relative; }
+  #frame{ display:block; border:0; background:#07130f; }
+  #hud{ position:fixed; right:8px; top:8px; font-size:11px; background:rgba(0,0,0,.6); padding:4px 8px; border-radius:8px; z-index:9; }
+</style>
+</head>
+<body>
+<div id="wrap"><iframe id="frame" src="../index.html"></iframe></div>
+<div id="hud">layout check</div>
+<script>
+  /* 사용법: check.html?w=1024&h=768&view=onecard */
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1024', 10);
+  var H = parseInt(q.get('h') || '768', 10);
+  var view = q.get('view') || 'lobby';
+  var frame = document.getElementById('frame');
+  frame.width = W;
+  frame.height = H;
+  frame.src = '../index.html#' + view;
+  document.getElementById('hud').textContent = W + '×' + H + ' · ' + view;
+
+  function rect(el) {
+    var r = el.getBoundingClientRect();
+    return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+  }
+  function inter(a, b) {
+    var x = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    var y = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    return x * y;
+  }
+
+  var SELECTORS = {
+    lobby: ['.topbar', '.lobby-hero', '.game-picker', '.lobby-foot'],
+    onecard: ['.topbar', '.bar', '#ocFelt', '#ocFelt .oc-opponents', '#ocFelt .oc-center', '#ocMe', '#ocHand', '.oc-console', '#ocStatus'],
+    blackjack: ['.topbar', '.bar', '#bjPhase', '#bjRankBar', '.bj-felt', '#bjDealerCards', '#bjAiSeats', '#bjHands', '.bj-console', '#betRow', '#bjActions', '.bj-result'],
+    liar: ['.topbar', '.bar', '.lr-head', '.lr-players', '.lr-stage', '.lr-card', '.lr-form'],
+    bluemarble: ['.topbar', '.bar', '.lr-head', '.bm-players', '.bm-board', '.bm-console', '.bm-log'],
+    mafia: ['.topbar', '.bar', '.mf-sky', '.mf-players', '.mf-night', '.mf-chat-wrap', '.mf-targets'],
+    online: ['.topbar', '#onRoot', '.on-card', '.on-input']
+  };
+
+  window.__check = function () {
+    var doc = frame.contentDocument;
+    var win = frame.contentWindow;
+    var sels = SELECTORS[view] || SELECTORS.lobby;
+    var items = [];
+    sels.forEach(function (sel) {
+      var el = doc.querySelector(sel);
+      if (!el) { items.push({ sel: sel, missing: true }); return; }
+      var st = win.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') { items.push({ sel: sel, hidden: true }); return; }
+      var r = rect(el);
+      items.push({
+        sel: sel, x: r.x, y: r.y, w: r.w, h: r.h,
+        clippedX: r.x < -1 || r.x + r.w > W + 1,
+        clippedY: r.y < -1 || r.y + r.h > H + 1,
+        scroll: (el.scrollHeight > el.clientHeight + 2 && st.overflowY !== 'visible') ? (el.scrollHeight - el.clientHeight) : 0
+      });
+    });
+    /* 섹션 겹침 검사 */
+    var pairs = [
+      ['.topbar', '.bar'], ['.topbar', '.bj-phase'], ['.bar', '.bj-phase'],
+      ['.bar', '#ocFelt'], ['.bar', '.bj-felt'], ['.bj-phase', '.bj-felt'],
+      ['#ocFelt', '.oc-console'], ['.bj-felt', '.bj-console'],
+      ['#ocHand', '.oc-console'], ['#bjHands', '.bj-console'],
+      ['.bar', '.lr-stage'], ['.bar', '.bm-board'], ['.bar', '.mf-chat-wrap'],
+      ['.lr-players', '.lr-stage'], ['.bm-players', '.bm-board'], ['.bf-players', '.bm-console'],
+      ['.bm-board', '.bm-console'], ['.mf-players', '.mf-chat-wrap']
+    ];
+    var overlaps = [];
+    pairs.forEach(function (p) {
+      var a = doc.querySelector(p[0]), b = doc.querySelector(p[1]);
+      if (!a || !b) return;
+      var ra = rect(a), rb = rect(b);
+      if (ra.w === 0 || rb.w === 0) return;
+      var area = inter(ra, rb);
+      if (area > 24) overlaps.push({ a: p[0], b: p[1], area: area });
+    });
+    var shell = doc.querySelector('.view.is-active .shell');
+    return {
+      view: view, vw: W, vh: H,
+      docScrollH: doc.documentElement.scrollHeight,
+      shellOverflow: shell ? Math.max(0, shell.scrollHeight - shell.clientHeight) : 0,
+      items: items,
+      overlaps: overlaps,
+      clippedCount: items.filter(function (i) { return i.clippedX || i.clippedY; }).length,
+      consoleErrors: window.__errs || []
+    };
+  };
+
+  /* iframe 콘솔 오류 수집 */
+  window.__errs = [];
+  frame.addEventListener('load', function () {
+    try {
+      var w = frame.contentWindow;
+      w.addEventListener('error', function (e) {
+        window.__errs.push(String(e.message) + ' @' + (e.filename || ''));
+      });
+      var origErr = w.console.error;
+      w.console.error = function () {
+        window.__errs.push(Array.prototype.join.call(arguments, ' '));
+        origErr.apply(w.console, arguments);
+      };
+    } catch (e) { window.__errs.push('attach fail: ' + e.message); }
+  });
+</script>
+</body>
+</html>

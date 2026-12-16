@@ -4,8 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#07120f" />
-<meta name="description" content="원카드와 블랙잭을 가상 AI 플레이어와 겨루는 카드 라운지" />
-<title>카드 라운지 — 원카드 · 블랙잭 AI 대전</title>
+<meta name="description" content="원카드·블랙잭·라이어·부루마블·마피아를 가상 AI 플레이어 및 온라인 친구와 겨루는 게임 라운지" />
+<title>카드 라운지 — 원카드 · 블랙잭 · 라이어 · 부루마블 · 마피아</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b2a22'/%3E%3Ctext x='32' y='45' font-size='38' text-anchor='middle' fill='%23e6c47a'%3E%E2%99%A0%3C/text%3E%3C/svg%3E" />
 <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -18,10 +18,13 @@
       <span class="brand-name">카드 라운지</span>
     </button>
     <nav class="tabs" id="tabs" aria-label="게임 선택">
-      <button class="tab" data-view="lobby">로비</button>
-      <button class="tab" data-view="onecard">원카드</button>
-      <button class="tab" data-view="blackjack">블랙잭</button>
-      <button class="tab" data-view="online">온라인</button>
+      <button class="tab" data-view="lobby"><span class="t-ico">🏠</span><span class="t-label">로비</span></button>
+      <button class="tab" data-view="onecard"><span class="t-ico">🃏</span><span class="t-label">원카드</span></button>
+      <button class="tab" data-view="blackjack"><span class="t-ico">🎰</span><span class="t-label">블랙잭</span></button>
+      <button class="tab" data-view="liar"><span class="t-ico">🕵️</span><span class="t-label">라이어</span></button>
+      <button class="tab" data-view="bluemarble"><span class="t-ico">🎲</span><span class="t-label">부루마블</span></button>
+      <button class="tab" data-view="mafia"><span class="t-ico">🐺</span><span class="t-label">마피아</span></button>
+      <button class="tab" data-view="online"><span class="t-ico">🌐</span><span class="t-label">온라인</span></button>
     </nav>
     <button class="account-btn" id="accountBtn" aria-label="계정">
       <span class="acc-avatar guest">?</span><span class="acc-txt">로그인</span>
@@ -34,9 +37,9 @@
     <section class="view view-lobby is-active" id="view-lobby">
       <div class="lobby-inner">
         <div class="lobby-hero">
-          <span class="eyebrow">CARD LOUNGE · 가상 AI 플레이어 대전</span>
-          <h1>원카드와 블랙잭,<br /><em>한 테이블</em>에서.</h1>
-          <p class="lede">성격이 다른 가상 플레이어들과 한 테이블에 앉아 겨루는 카드 라운지. 인원과 난이도를 고르고, 정석 힌트를 켜 두고 연습하세요.</p>
+          <span class="eyebrow">CARD LOUNGE · 5가지 게임 · AI &amp; 온라인 대전</span>
+          <h1>다섯 가지 게임,<br /><em>한 테이블</em>에서.</h1>
+          <p class="lede">성격이 다른 가상 플레이어들과 한 테이블에 앉아 겨루는 게임 라운지. 인원과 난이도를 고르고, 정석 힌트를 켜 두고 연습하세요. 친구와는 방 코드로 이어집니다.</p>
         </div>
 
         <div class="game-picker">
@@ -83,12 +86,60 @@
               <span class="gc-cta">플레이 →</span>
             </span>
           </button>
+
+          <button class="game-card gc-liar" data-view="liar">
+            <span class="gc-glow"></span>
+            <span class="gc-top">
+              <span class="gc-emoji">🕵️</span>
+              <span class="gc-badge">3~6인 추리</span>
+            </span>
+            <span class="gc-body">
+              <span class="gc-title">라이어 게임</span>
+              <span class="gc-desc">한 명만 제시어를 모른다.<br />한 줄 힌트로 라이어를 찾아내세요.</span>
+            </span>
+            <span class="gc-foot">
+              <span class="gc-stat" id="lobbyLiarStat">아직 기록 없음</span>
+              <span class="gc-cta">플레이 →</span>
+            </span>
+          </button>
+
+          <button class="game-card gc-bluemarble" data-view="bluemarble">
+            <span class="gc-glow"></span>
+            <span class="gc-top">
+              <span class="gc-emoji">🎲</span>
+              <span class="gc-badge">2~4인 보드</span>
+            </span>
+            <span class="gc-body">
+              <span class="gc-title">부루마블</span>
+              <span class="gc-desc">주사위를 굴려 세계도시를 사고<br />별장·빌딩·호텔로 통행료를 챙기세요.</span>
+            </span>
+            <span class="gc-foot">
+              <span class="gc-stat" id="lobbyBlueStat">아직 기록 없음</span>
+              <span class="gc-cta">플레이 →</span>
+            </span>
+          </button>
+
+          <button class="game-card gc-mafia" data-view="mafia">
+            <span class="gc-glow"></span>
+            <span class="gc-top">
+              <span class="gc-emoji">🐺</span>
+              <span class="gc-badge">5~8인 추리</span>
+            </span>
+            <span class="gc-body">
+              <span class="gc-title">마피아</span>
+              <span class="gc-desc">밤에는 마피아가, 낮에는 모두가 움직인다.<br />경찰·의사와 함께 정체를 밝혀내세요.</span>
+            </span>
+            <span class="gc-foot">
+              <span class="gc-stat" id="lobbyMafiaStat">아직 기록 없음</span>
+              <span class="gc-cta">플레이 →</span>
+            </span>
+          </button>
         </div>
 
         <div class="lobby-foot">
           <span>로그인하면 칩·전적이 서버에 저장되어 다른 기기에서도 이어집니다</span>
           <span class="foot-sep">·</span>
-          <span>iPhone · PC 모두 지원</span>
+          <span>iPhone · iPad · PC 모두 지원</span>
         </div>
       </div>
     </section>
@@ -195,6 +246,11 @@
           <div class="rank-strip" id="bjRank"></div>
         </div>
 
+        <div class="bj-phase" id="bjPhase">
+          <span class="ph-dot"></span>
+          <span id="bjPhaseText">베팅 · 칩을 걸고 딜을 누르세요</span>
+        </div>
+
         <div class="felt bj-felt">
           <div class="felt-rings" aria-hidden="true"><i></i><i></i></div>
           <div class="bj-side">
@@ -209,6 +265,7 @@
 
           <div class="bj-center">
             <div class="bj-message" id="bjMessage">베팅을 선택하고 딜을 누르세요</div>
+            <div class="bj-result" id="bjResult" hidden></div>
           </div>
 
           <div class="bj-player-side">
@@ -217,6 +274,7 @@
               <span class="side-name">나</span>
               <span class="bet-tag" id="bjBetTag" hidden></span>
             </div>
+            <div class="bj-result-mini" id="bjResultMini" hidden></div>
           </div>
         </div>
 
@@ -241,13 +299,14 @@
               <b id="bjBet">0</b>
             </div>
             <button class="btn btn-gold" id="bjDeal">딜</button>
+            <button class="btn btn-gold" id="bjNextRound" hidden>다음 라운드 →</button>
           </div>
 
           <div class="action-row" id="bjActions" hidden>
-            <button class="btn" id="bjHit">히트</button>
-            <button class="btn" id="bjStand">스탠드</button>
-            <button class="btn" id="bjDouble">더블</button>
-            <button class="btn" id="bjSplit">스플릿</button>
+            <button class="btn" id="bjHit">히트<span class="sub">1장 더</span></button>
+            <button class="btn" id="bjStand">스탠드<span class="sub">멈춤</span></button>
+            <button class="btn" id="bjDouble">더블<span class="sub">베팅 2배 · 1장</span></button>
+            <button class="btn" id="bjSplit">스플릿<span class="sub">두 패로</span></button>
           </div>
 
           <div class="recharge" id="bjRecharge" hidden>
@@ -257,6 +316,70 @@
         </div>
       </div>
     </section>
+
+    <!-- ══════════════ 라이어 게임 ══════════════ -->
+    <section class="view view-liar" id="view-liar">
+      <div class="shell gk-shell">
+        <div class="bar">
+          <div class="bar-row">
+            <span class="bar-label">인원</span>
+            <div class="seg seg-sm" id="lrSeats" role="group" aria-label="인원">
+              <button class="seg-btn" data-n="3">3인</button>
+              <button class="seg-btn" data-n="4">4인</button>
+              <button class="seg-btn" data-n="5">5인</button>
+              <button class="seg-btn" data-n="6">6인</button>
+            </div>
+            <button class="toggle-btn" id="lrFool" aria-pressed="false">바보 모드</button>
+            <span class="spacer"></span>
+            <button class="ghost-btn" id="lrRules">규칙</button>
+            <button class="ghost-btn" id="lrNew">새 게임</button>
+          </div>
+        </div>
+        <div class="gk-stage" id="liarStage"></div>
+      </div>
+    </section>
+
+    <!-- ══════════════ 부루마블 ══════════════ -->
+    <section class="view view-bluemarble" id="view-bluemarble">
+      <div class="shell gk-shell">
+        <div class="bar">
+          <div class="bar-row">
+            <span class="bar-label">인원</span>
+            <div class="seg seg-sm" id="bmSeats" role="group" aria-label="인원">
+              <button class="seg-btn" data-n="2">2인</button>
+              <button class="seg-btn" data-n="3">3인</button>
+              <button class="seg-btn" data-n="4">4인</button>
+            </div>
+            <span class="spacer"></span>
+            <button class="ghost-btn" id="bmRules">규칙</button>
+            <button class="ghost-btn" id="bmNew">새 게임</button>
+          </div>
+        </div>
+        <div class="gk-stage" id="bmStage"></div>
+      </div>
+    </section>
+
+    <!-- ══════════════ 마피아 ══════════════ -->
+    <section class="view view-mafia" id="view-mafia">
+      <div class="shell gk-shell">
+        <div class="bar">
+          <div class="bar-row">
+            <span class="bar-label">인원</span>
+            <div class="seg seg-sm" id="mfSeats" role="group" aria-label="인원">
+              <button class="seg-btn" data-n="5">5인</button>
+              <button class="seg-btn" data-n="6">6인</button>
+              <button class="seg-btn" data-n="7">7인</button>
+              <button class="seg-btn" data-n="8">8인</button>
+            </div>
+            <span class="spacer"></span>
+            <button class="ghost-btn" id="mfRules">규칙</button>
+            <button class="ghost-btn" id="mfNew">새 게임</button>
+          </div>
+        </div>
+        <div class="gk-stage" id="mafiaStage"></div>
+      </div>
+    </section>
+
     <!-- ══════════════ 온라인 ══════════════ -->
     <section class="view view-online" id="view-online">
       <div class="shell on-shell">
@@ -280,8 +403,12 @@
 <div class="toast-root" id="toastRoot"></div>
 
 <script src="js/core.js"></script>
+<script src="js/gamekit.js"></script>
 <script src="js/onecard.js"></script>
 <script src="js/blackjack.js"></script>
+<script src="js/liar.js"></script>
+<script src="js/bluemarble.js"></script>
+<script src="js/mafia.js"></script>
 <script src="js/fb.js"></script>
 <script src="js/online.js"></script>
 <script src="js/account.js"></script>

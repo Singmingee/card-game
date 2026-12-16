@@ -40,6 +40,7 @@
     status: 'entry',     // entry | connecting | room | playing
     state: null,
     hand: [],
+    priv: null,
     note: '',
     publish: true,
     geo: null,
@@ -49,6 +50,24 @@
   };
 
   var G = null;          // 방장 권위 게임 상태
+  var GX = null;         // 신규 게임 세션(라이어·부루마블·마피아)
+  var GAMES = [
+    { id: 'onecard', name: '원카드', emoji: '🃏', min: 2, maxes: [2, 4, 6, 8] },
+    { id: 'blackjack', name: '블랙잭', emoji: '🎰', min: 2, maxes: [2, 4, 6, 8] },
+    { id: 'liar', name: '라이어', emoji: '🕵️', min: 3, maxes: [3, 5, 6, 8] },
+    { id: 'bluemarble', name: '부루마블', emoji: '🎲', min: 2, maxes: [2, 3, 4] },
+    { id: 'mafia', name: '마피아', emoji: '🐺', min: 4, maxes: [5, 6, 8] }
+  ];
+  function metaOf(id) {
+    for (var i = 0; i < GAMES.length; i++) if (GAMES[i].id === id) return GAMES[i];
+    return GAMES[0];
+  }
+  function modOf(id) {
+    if (id === 'liar') return window.Liar;
+    if (id === 'bluemarble') return window.BlueMarble;
+    if (id === 'mafia') return window.Mafia;
+    return null;
+  }
   var timers = [];
   var gameSeq = 0;       // 게임 식별자
   var appliedGid = 0;    // 계정에 이미 반영한 게임
@@ -143,8 +162,8 @@
 
   function entryHTML() {
     var busy = net.status === 'connecting';
-    var games = [['onecard', '원카드'], ['blackjack', '블랙잭']];
-    var maxes = [2, 4, 6, 8];
+    var meta = metaOf(net.game);
+    if (meta.maxes.indexOf(net.max) < 0) net.max = meta.maxes[meta.maxes.length - 1];
     return '<div class="on-panel">' +
       '<div class="on-card">' +
         '<h3>닉네임</h3>' +
@@ -153,13 +172,13 @@
       nearbyHTML() +
       '<div class="on-card">' +
         '<h3>방 만들기</h3>' +
-        '<div class="on-field"><label>게임</label><div class="seg" id="onGameSeg">' +
-          games.map(function (g) {
-            return '<button class="seg-btn' + (net.game === g[0] ? ' is-active' : '') + '" data-g="' + g[0] + '">' + g[1] + '</button>';
+        '<div class="on-field"><label>게임</label><div class="seg seg-wrap" id="onGameSeg">' +
+          GAMES.map(function (g) {
+            return '<button class="seg-btn' + (net.game === g.id ? ' is-active' : '') + '" data-g="' + g.id + '">' + g.emoji + ' ' + g.name + '</button>';
           }).join('') +
         '</div></div>' +
         '<div class="on-field"><label>최대 인원</label><div class="seg" id="onMaxSeg">' +
-          maxes.map(function (m) {
+          meta.maxes.map(function (m) {
             return '<button class="seg-btn' + (net.max === m ? ' is-active' : '') + '" data-m="' + m + '">' + m + '명</button>';
           }).join('') +
         '</div></div>' +
@@ -173,7 +192,7 @@
         '<button class="btn" id="onJoin"' + (busy ? ' disabled' : '') + '>입장하기</button>' +
       '</div>' +
       (busy ? '<div class="on-badge">연결 중…</div>' : '') +
-      '<p class="on-note">같은 방 코드를 가진 친구끼리 최대 8명까지 함께 플레이합니다. 방장이 게임을 진행하고, 카드는 P2P로만 주고받아요.</p>' +
+      '<p class="on-note">같은 방 코드를 가진 친구끼리 원카드·블랙잭·라이어·부루마블·마피아를 함께 플레이합니다. 게임 상태는 서버를 거쳐 동기화됩니다.</p>' +
     '</div>';
   }
 
@@ -189,10 +208,11 @@
         body = '<p class="on-note">지금 5km 안에 열린 방이 없어요. 방을 만들거나 초대 링크로 들어가세요.</p>';
       } else {
         body = net.nearby.map(function (r) {
+          var gm = metaOf(r.game);
           return '<button class="near-item" data-room="' + esc(r.code) + '">' +
-            '<span class="near-game">' + (r.game === 'blackjack' ? '🎰' : '🃏') + '</span>' +
+            '<span class="near-game">' + gm.emoji + '</span>' +
             '<span class="near-body"><b>' + esc(r.hostName) + '의 방</b>' +
-            '<em>' + (r.game === 'blackjack' ? '블랙잭' : '원카드') + ' · ' + r.playerCount + '/' + r.maxPlayers + '명</em></span>' +
+            '<em>' + gm.name + ' · ' + r.playerCount + '/' + r.maxPlayers + '명</em></span>' +
             '<span class="near-dist">' + (r.dist != null ? FB.fmtDist(r.dist) : '거리 정보 없음') + '</span>' +
           '</button>';
         }).join('');
@@ -219,6 +239,8 @@
     }
     var isHost = net.mode === 'host';
     var link = inviteLink(net.code);
+    var need = metaOf(net.game).min || 2;
+    var ready = players.length >= need;
     return '<div class="on-panel">' +
       '<div class="on-card">' +
         '<div class="room-head">' +
@@ -226,14 +248,14 @@
           '<button class="ghost-btn" id="onCopy">초대 링크 복사</button>' +
         '</div>' +
         '<div class="room-link" id="roomLink">' + esc(link) + '</div>' +
-        '<div class="on-badge">' + (net.game === 'onecard' ? '🃏 원카드' : '🎰 블랙잭') + ' · ' + players.length + '/' + net.max + '명</div>' +
+        '<div class="on-badge">' + (function () { var gm = metaOf(net.game); return gm.emoji + ' ' + gm.name; })() + ' · ' + players.length + '/' + net.max + '명</div>' +
       '</div>' +
       '<div class="on-card">' +
         '<h3>대기실</h3>' +
         '<div class="seat-grid">' + seats + '</div>' +
       '</div>' +
       (isHost
-        ? '<button class="btn btn-gold" id="onStart"' + (players.length < 2 ? ' disabled' : '') + '>게임 시작' + (players.length < 2 ? ' (친구를 기다리는 중)' : '') + '</button>'
+        ? '<button class="btn btn-gold" id="onStart"' + (ready ? '' : ' disabled') + '>게임 시작' + (ready ? '' : ' (' + need + '명부터)') + '</button>'
         : '<p class="on-note">방장이 게임을 시작하면 자동으로 입장합니다.</p>') +
       '<button class="btn" id="onLeaveRoom">방 나가기</button>' +
     '</div>';
@@ -242,6 +264,11 @@
   function gameHTML() {
     var s = net.state;
     if (!s) return '<div class="on-panel"><p class="on-note">게임을 준비하는 중…</p></div>';
+    var mod = modOf(s.game);
+    if (mod) {
+      return '<div class="on-game"><div class="gk-stage on-gk-stage" id="onGkStage">' +
+        mod.view(s, net.priv, net.myIndex) + '</div></div>';
+    }
     return '<div class="on-game">' +
       '<div class="on-table" id="onTable">' +
         (s.game === 'onecard' ? ocTableHTML(s) : bjTableHTML(s)) +
@@ -426,6 +453,8 @@
         var b = e.target.closest('[data-g]');
         if (!b) return;
         net.game = b.getAttribute('data-g');
+        var meta = metaOf(net.game);
+        if (meta.maxes.indexOf(net.max) < 0) net.max = meta.maxes[meta.maxes.length - 1];
         render();
       });
       var ms = q('#onMaxSeg');
@@ -474,6 +503,22 @@
     /* 게임 화면 */
     var s = net.state;
     if (!s) return;
+
+    var mod = modOf(s.game);
+    if (mod) {
+      var mount = root.querySelector('#onGkStage');
+      if (mount) {
+        mount.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-act]');
+          if (!b || b.disabled) return;
+          var a = null;
+          try { a = JSON.parse(b.getAttribute('data-act') || 'null'); } catch (err) { a = null; }
+          if (a) actMod(a);
+        });
+        if (mod.afterRender) mod.afterRender(mount, { act: actMod, state: s, pi: net.myIndex, mode: 'online' });
+      }
+      return;
+    }
 
     if (s.game === 'onecard') {
       var handEl = q('#onMyHand');
@@ -925,6 +970,30 @@
       render();
       return;
     }
+    if (msg.t === 'priv') {
+      net.priv = msg.data;
+      if (msg.over && msg.gid && appliedGid !== msg.gid) {
+        appliedGid = msg.gid;
+        if (window.Account && window.Account.isLoggedIn && window.Account.isLoggedIn()) {
+          var key = net.state ? net.state.game : 'liar';
+          var d = CG.store.read();
+          if (!d[key]) d[key] = { wins: 0, losses: 0, games: 0 };
+          d[key].games = (d[key].games || 0) + 1;
+          if (msg.win) d[key].wins = (d[key].wins || 0) + 1;
+          else d[key].losses = (d[key].losses || 0) + 1;
+          CG.store.write();
+          if (typeof CG.onStatsChange === 'function') CG.onStatsChange();
+        }
+      }
+      if (net.state) render();
+      return;
+    }
+    if (msg.t === 'gostart') {
+      net.status = 'playing';
+      net.state = null;
+      net.priv = null;
+      return;
+    }
     if (msg.t === 'hand') {
       net.hand = msg.cards || [];
       if (net.state) render();
@@ -970,9 +1039,62 @@
 
   /* ══════════════ 공통 액션 라우팅(방장) ══════════════ */
   function handleAct(pi, msg) {
+    if (GX) {
+      if (msg && msg.t === 'act' && msg.a) GX.act(pi, msg.a);
+      return;
+    }
     if (!G) return;
     if (G.game === 'onecard') ocHandle(pi, msg);
     else bjHandle(pi, msg);
+  }
+
+  /* ══════════════ 신규 게임(라이어·부루마블·마피아) 방장 엔진 ══════════════ */
+  function actMod(a) {
+    send({ t: 'act', a: a });
+  }
+
+  function winFor(key, st, i) {
+    var p = st.players && st.players[i];
+    if (!p) return false;
+    if (key === 'bluemarble') return st.winner === i;
+    if (key === 'liar') return p.role === 'liar' ? st.winner === 'liar' : st.winner === 'citizen';
+    if (key === 'mafia') return p.role === 'mafia' ? st.winner === 'mafia' : st.winner === 'citizen';
+    return false;
+  }
+
+  function startMod(key) {
+    var mod = modOf(key);
+    if (!mod || !window.GK) { CG.toast('게임 모듈을 불러오지 못했어요', 'warn'); return; }
+    var players = net.players.map(function (p) { return { name: p.name, isAI: false }; });
+    var state = mod.newGame(players);
+    var gid = ++gameSeq;
+    net.status = 'playing';
+    net.game = key;
+    broadcast({ t: 'gostart', game: key });
+    net.state = null;
+    GX = new window.GK.Session(mod, state, {
+      onUpdate: function (st) { publishMod(gid, key, mod, st); }
+    });
+    GX.step();
+  }
+
+  function publishMod(gid, key, mod, st) {
+    var pub = mod.pub(st);
+    pub.t = 'state';
+    pub.gid = gid;
+    pub.game = key;
+    var over = st.phase === 'over';
+    net.state = pub;
+    net.priv = mod.priv ? mod.priv(st, 0) : null;
+    net.players.forEach(function (p, i) {
+      if (i === 0) return;
+      sendTo(p.id, pub);
+      sendTo(p.id, {
+        t: 'priv', data: mod.priv ? mod.priv(st, i) : null,
+        over: over, win: over ? winFor(key, st, i) : null, gid: gid
+      });
+    });
+    render();
   }
 
   /* ══════════════ 원카드 엔진(방장) ══════════════ */
@@ -1463,21 +1585,27 @@
   /* ══════════════ 방장: 시작 / 방 이동 ══════════════ */
   function hostStart() {
     if (net.mode !== 'host') return;
-    if (net.players.length < 2) { CG.toast('친구가 최소 1명은 있어야 시작할 수 있어요', 'warn'); return; }
+    var meta = metaOf(net.game);
+    var need = meta.min || 2;
+    if (net.players.length < need) { CG.toast(need + '명 이상이어야 시작할 수 있어요', 'warn'); return; }
     clearTimers();
     net.state = null;
     net.hand = [];
+    net.priv = null;
     if (net.game === 'onecard') ocBegin();
-    else bjBegin();
+    else if (net.game === 'blackjack') bjBegin();
+    else startMod(net.game);
     roomBeatFn();
   }
 
   function backToRoom() {
     if (net.mode === 'host') {
       clearTimers();
+      if (GX) { GX.stop(); GX = null; }
       G = null;
       net.state = null;
       net.hand = [];
+      net.priv = null;
       net.status = 'room';
       broadcast({ t: 'roomback', msg: '방장이 대기실로 돌아왔어요' });
       broadcastRoom();
@@ -1492,9 +1620,11 @@
     unpublishRoom();
     if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
     ev('leave');
+    if (GX) { GX.stop(); GX = null; }
     G = null;
     net.state = null;
     net.hand = [];
+    net.priv = null;
     if (net.mode === 'host') {
       try { broadcast({ t: 'roomback', msg: '방장이 방을 닫았어요' }); } catch (e) {}
       window.FB.del('/signals/' + net.code).catch(function () {});

@@ -33,7 +33,12 @@
     rank: document.getElementById('bjRank'),
     hint: document.getElementById('bjHint'),
     hintText: document.getElementById('bjHintText'),
-    hintBtn: document.getElementById('bjHintBtn')
+    hintBtn: document.getElementById('bjHintBtn'),
+    phase: document.getElementById('bjPhase'),
+    phaseText: document.getElementById('bjPhaseText'),
+    result: document.getElementById('bjResult'),
+    resultMini: document.getElementById('bjResultMini'),
+    nextRound: document.getElementById('bjNextRound')
   };
   if (!el.view) return;
 
@@ -52,6 +57,11 @@
     aiCount: 2,
     phase: 'betting',
     holeHidden: true,
+    holeFlag: false,
+    dealQueue: [],
+    seen: {},
+    result: null,
+    stage: '',
     message: '',
     hintOn: true
   };
@@ -119,9 +129,34 @@
     state.ptr = 0;
     state.phase = 'betting';
     state.holeHidden = true;
+    state.holeFlag = false;
+    state.seen = {};
+    state.result = null;
+    state.stage = '';
+    state.dealQueue = [];
     state.message = '';
     newShoe();
     aiTable();
+  }
+
+  /* ══════════════ 칩 비행 애니메이션 ══════════════ */
+  var lastBet = -1;
+
+  function flyChip(fromEl, amount) {
+    if (!fromEl || !el.betAmount || !document.body) return;
+    try {
+      var r = fromEl.getBoundingClientRect();
+      var t = el.betAmount.getBoundingClientRect();
+      var chip = document.createElement('span');
+      chip.className = 'fly-chip';
+      chip.textContent = '+' + amount;
+      chip.style.left = (r.left + r.width / 2) + 'px';
+      chip.style.top = (r.top + r.height / 2) + 'px';
+      chip.style.setProperty('--dx', (t.left + t.width / 2 - r.left - r.width / 2) + 'px');
+      chip.style.setProperty('--dy', (t.top + t.height / 2 - r.top - r.height / 2) + 'px');
+      document.body.appendChild(chip);
+      setTimeout(function () { if (chip.parentNode) chip.parentNode.removeChild(chip); }, 640);
+    } catch (e) { /* 무시 */ }
   }
 
   /* ══════════════ 베팅 ══════════════ */
@@ -176,38 +211,74 @@
     state.seats.forEach(function (s) { s.hands = [newHand(s.bet)]; });
 
     state.dealer = [];
+    state.order = [];
+    state.ptr = 0;
+    state.holeHidden = true;
+    state.holeFlag = false;
+    state.seen = {};
+    state.result = null;
+    state.message = '';
+    state.stage = '카드 나누는 중…';
+
+    /* 딜링 큐: 두 바퀴 × (각 좌석 + 딜러) */
+    state.dealQueue = [];
     for (var pass = 0; pass < 2; pass++) {
-      state.seats.forEach(function (s) { s.hands[0].cards.push(draw()); });
-      state.dealer.push(draw());
+      state.seats.forEach(function (s, si) { state.dealQueue.push({ seat: si }); });
+      state.dealQueue.push({ dealer: true });
     }
 
+    state.phase = 'dealing';
+    persist();
+    render();
+    setTimeout(dealStep, 250);
+  }
+
+  function dealStep() {
+    if (state.phase !== 'dealing') return;
+    var item = state.dealQueue.shift();
+    if (item) {
+      var card = draw();
+      if (item.dealer) state.dealer.push(card);
+      else if (state.seats[item.seat]) state.seats[item.seat].hands[0].cards.push(card);
+      render();
+      setTimeout(dealStep, 240);
+      return;
+    }
+    afterDeal();
+  }
+
+  function afterDeal() {
     state.order = [];
     state.seats.forEach(function (s, si) {
       s.hands.forEach(function (h, hi) { state.order.push({ seat: si, hi: hi }); });
     });
     state.ptr = 0;
-    state.phase = 'player';
-    state.holeHidden = true;
-    state.message = '';
-
     state.order.forEach(function (o) {
       var h = state.seats[o.seat].hands[o.hi];
       h.bj = isBlackjack(h.cards);
       if (h.bj) h.done = true;
     });
-
-    var dealerBJ = isBlackjack(state.dealer);
+    state.stage = '카드 확인';
     persist();
+    render();
 
-    if (dealerBJ) {
-      state.holeHidden = false;
-      state.phase = 'dealer';
-      render();
-      setTimeout(settle, 760);
+    if (isBlackjack(state.dealer)) {
+      setTimeout(function () {
+        if (state.phase !== 'dealing' && state.phase !== 'player') return;
+        state.holeHidden = false;
+        state.stage = '딜러 카드 공개 중…';
+        render();
+        setTimeout(settle, 900);
+      }, 700);
       return;
     }
-    render();
-    advance();
+    setTimeout(function () {
+      if (state.phase === 'dealing' || state.phase === 'player') {
+        state.phase = 'player';
+        state.stage = '';
+        advance();
+      }
+    }, 640);
   }
 
   /* ══════════════ 턴 진행 ══════════════ */
@@ -228,6 +299,7 @@
   }
 
   function advance() {
+    if (state.phase === 'settled' || state.phase === 'betting' || state.phase === 'dealing') return;
     while (state.ptr < state.order.length) {
       var h = handAt(state.order[state.ptr]);
       if (h && !h.done) break;
@@ -237,11 +309,13 @@
     var seat = currentSeat();
     if (seat.human) {
       state.phase = 'player';
+      state.stage = '내 차례 · 히트 또는 스탠드';
       render();
     } else {
       state.phase = 'aiplay';
+      state.stage = seat.name + ' 고민 중…';
       render();
-      setTimeout(aiAct, 760);
+      setTimeout(aiAct, 850);
     }
   }
 
@@ -339,18 +413,23 @@
       hand.done = true;
       saySeat(seat, 'double');
       var vd = handValue(hand.cards).total;
-      if (vd > 21) saySeat(seat, 'bust');
+      state.stage = seat.name + ' 더블! (' + vd + ')';
+      if (vd > 21) {
+        saySeat(seat, 'bust');
+        state.stage = seat.name + ' 버스트 (' + vd + ')';
+      }
       persist();
       render();
-      setTimeout(advance, 620);
+      setTimeout(advance, 850);
       return;
     }
 
     if (action === 'stand') {
       hand.done = true;
       saySeat(seat, 'stand');
+      state.stage = seat.name + ' 스탠드 (' + handValue(hand.cards).total + ')';
       render();
-      setTimeout(advance, 560);
+      setTimeout(advance, 800);
       return;
     }
 
@@ -360,18 +439,21 @@
     if (v.total > 21) {
       hand.done = true;
       saySeat(seat, 'bust');
+      state.stage = seat.name + ' 버스트 (' + v.total + ')';
       render();
-      setTimeout(advance, 620);
+      setTimeout(advance, 830);
       return;
     }
     if (v.total === 21) {
       hand.done = true;
+      state.stage = seat.name + ' 21! (' + v.total + ')';
       render();
-      setTimeout(advance, 520);
+      setTimeout(advance, 760);
       return;
     }
+    state.stage = seat.name + ' 히트! (' + v.total + ')';
     render();
-    setTimeout(aiAct, 620);
+    setTimeout(aiAct, 860);
   }
 
   /* ══════════════ 플레이어 액션 ══════════════ */
@@ -390,7 +472,8 @@
     if (!hand || hand.done) return;
     hand.cards.push(draw());
     var v = handValue(hand.cards);
-    if (v.total >= 21) { hand.done = true; advance(); return; }
+    state.stage = v.total > 21 ? '내 버스트 (' + v.total + ')' : '내 히트! (' + v.total + ')';
+    if (v.total >= 21) { hand.done = true; render(); setTimeout(advance, 600); return; }
     render();
   }
 
@@ -399,7 +482,9 @@
     var hand = currentHand();
     if (!hand || hand.done) return;
     hand.done = true;
-    advance();
+    state.stage = '내 스탠드 (' + handValue(hand.cards).total + ')';
+    render();
+    setTimeout(advance, 520);
   }
 
   function doubleDown() {
@@ -412,8 +497,11 @@
     hand.doubled = true;
     hand.cards.push(draw());
     hand.done = true;
+    var vd = handValue(hand.cards).total;
+    state.stage = '내 더블! (' + vd + ')' + (vd > 21 ? ' 버스트' : '');
     persist();
-    advance();
+    render();
+    setTimeout(advance, 780);
   }
 
   function splitHand() {
@@ -450,26 +538,33 @@
 
   /* ══════════════ 딜러 ══════════════ */
   function dealerTurn() {
+    if (state.phase === 'dealer' || state.phase === 'settled') return;
     state.phase = 'dealer';
     state.holeHidden = false;
+    state.stage = '딜러 카드 공개 중…';
     render();
-    setTimeout(dealerStep, 560);
+    setTimeout(dealerStep, 900);
   }
 
   function dealerStep() {
-    if (!state.seats.length) return;
+    if (!state.seats.length || state.phase !== 'dealer') return;
     var v = handValue(state.dealer);
     if (v.total < 17) {
       state.dealer.push(draw());
+      var nv = handValue(state.dealer).total;
+      state.stage = nv > 21 ? '딜러 버스트 (' + nv + ')' : '딜러 ' + nv + ' · 한 장 더';
       render();
-      setTimeout(dealerStep, 520);
+      setTimeout(dealerStep, 850);
       return;
     }
-    settle();
+    state.stage = '딜러 ' + v.total + ' · 스탠드';
+    render();
+    setTimeout(settle, 750);
   }
 
   /* ══════════════ 정산 ══════════════ */
   function settle() {
+    if (state.phase === 'settled') return;
     var dv = handValue(state.dealer).total;
     var dealerBJ = isBlackjack(state.dealer);
     var gain = 0, wins = 0, losses = 0, pushes = 0, bjCount = 0;
@@ -537,8 +632,48 @@
     else state.message = '승리 ' + wins + ' · 패배 ' + losses + (pushes ? ' · 푸시 ' + pushes : '') + ' (' + parts + ')';
     if (dealerBJ) state.message = '딜러 블랙잭 · ' + state.message;
 
-    state.phase = 'betting';
+    /* 결과 카드 */
+    var kind;
+    if (bjCount > 0) kind = 'blackjack';
+    else if (wins > 0 && losses === 0 && pushes === 0) kind = 'win';
+    else if (losses > 0 && wins === 0 && pushes === 0) kind = 'lose';
+    else if (wins === 0 && losses === 0) kind = 'push';
+    else kind = 'mixed';
+
+    var titles = {
+      win: '승리!', blackjack: '블랙잭!', lose: '패배', push: '무승부 (푸시)',
+      mixed: '승리 ' + wins + ' · 패배 ' + losses + (pushes ? ' · 푸시 ' + pushes : '')
+    };
+    var myHands = state.seats[0] ? state.seats[0].hands : [];
+    var myTotal = myHands.length === 1 ? String(handValue(myHands[0].cards).total) : '패 ' + myHands.length + '개';
+    var dTxt = dv > 21 ? dv + ' 버스트' : String(dv);
+
+    state.phase = 'settled';
+    state.result = {
+      kind: kind,
+      title: titles[kind],
+      net: gain,
+      sub: '내 ' + myTotal + ' vs 딜러 ' + dTxt + (dealerBJ ? ' (딜러 블랙잭)' : '')
+    };
+    state.stage = state.message;
     persist();
+    render();
+  }
+
+  function nextRound() {
+    if (state.phase !== 'settled') return;
+    state.phase = 'betting';
+    state.bet = 0;
+    state.seats = [];
+    state.dealer = [];
+    state.order = [];
+    state.ptr = 0;
+    state.holeHidden = true;
+    state.holeFlag = false;
+    state.seen = {};
+    state.result = null;
+    state.stage = '';
+    state.message = '';
     render();
   }
 
@@ -549,16 +684,61 @@
     renderSeats();
     renderHands();
     renderRank();
+    renderPhase();
     renderMessage();
+    renderResult();
     renderControls();
     renderStats();
     renderHint();
   }
 
+  function renderPhase() {
+    var txt = state.stage || '';
+    if (!txt) {
+      if (state.phase === 'betting') txt = '베팅 · 칩을 걸고 딜을 누르세요';
+      else if (state.phase === 'dealing') txt = '카드 나누는 중…';
+      else if (state.phase === 'settled') txt = '라운드 종료 · 다음 라운드를 누르세요';
+    }
+    var bad = /버스트|패배/.test(txt);
+    var good = /승리|블랙잭|21!|더블/.test(txt);
+    el.phase.className = 'bj-phase ph-' + state.phase + (bad ? ' is-bad' : (good ? ' is-good' : ''));
+    el.phaseText.textContent = txt;
+  }
+
+  function renderResult() {
+    var r = state.phase === 'settled' ? state.result : null;
+    if (!r) {
+      el.result.hidden = true;
+      el.resultMini.hidden = true;
+      return;
+    }
+    var netTxt = r.net > 0 ? '+' + CG.fmt(r.net) + '칩' : (r.net < 0 ? CG.fmt(r.net) + '칩' : '본전');
+    el.result.className = 'bj-result ' + r.kind;
+    el.result.hidden = false;
+    el.result.innerHTML =
+      '<div class="br-kind">' + CG.esc(r.title) + '</div>' +
+      '<div class="br-net ' + (r.net > 0 ? 'up' : (r.net < 0 ? 'down' : '')) + '">' + netTxt + '</div>' +
+      '<div class="br-sub">' + CG.esc(r.sub) + '</div>' +
+      '<button class="btn btn-gold br-next" id="bjResultNext">다음 라운드</button>';
+    var nx = el.result.querySelector('#bjResultNext');
+    if (nx) nx.addEventListener('click', nextRound);
+    el.resultMini.hidden = false;
+    el.resultMini.className = 'bj-result-mini ' + r.kind;
+    el.resultMini.innerHTML = '<b>' + CG.esc(r.title) + '</b><span class="' + (r.net > 0 ? 'up' : (r.net < 0 ? 'down' : '')) + '">' + netTxt + '</span>';
+  }
+
   function renderChips() {
     el.chips.textContent = CG.fmt(state.chips);
     el.bet.textContent = CG.fmt(state.bet);
-    if (el.betAmount) el.betAmount.classList.toggle('zero', state.bet === 0);
+    if (el.betAmount) {
+      el.betAmount.classList.toggle('zero', state.bet === 0);
+      if (state.bet !== lastBet) {
+        lastBet = state.bet;
+        el.betAmount.classList.remove('bump');
+        void el.betAmount.offsetWidth;
+        el.betAmount.classList.add('bump');
+      }
+    }
     if (state.seats.length > 1 && state.seats[0].hands.length) {
       var total = 0;
       state.seats[0].hands.forEach(function (h) { total += h.bet; });
@@ -577,10 +757,15 @@
       for (var k = 0; k < 2; k++) el.dealerCards.appendChild(CG.cardEl(null, { back: true, cls: 'is-ghost' }));
       return;
     }
+    var prevDealer = state.seen.dealer || 0;
     state.dealer.forEach(function (c, i) {
       var hidden = state.holeHidden && i === 1;
-      el.dealerCards.appendChild(CG.cardEl(c, hidden ? { back: true } : {}));
+      var node = CG.cardEl(c, { back: hidden, cls: hidden ? 'deal-in' : (i >= prevDealer ? 'deal-in' : '') });
+      if (!hidden && i === 1 && !state.holeFlag) node.classList.add('flip-in');
+      el.dealerCards.appendChild(node);
     });
+    state.seen.dealer = state.dealer.length;
+    if (!state.holeHidden && state.dealer.length) state.holeFlag = true;
     if (state.holeHidden) {
       el.dealerScore.textContent = handValue([state.dealer[0]]).total + ' + ?';
       el.dealerScore.className = 'score-tag';
@@ -665,19 +850,24 @@
     }
     var active = state.phase === 'player' ? currentHand() : null;
 
-    mySeat.hands.forEach(function (h) {
+    mySeat.hands.forEach(function (h, hi) {
       var wrap = document.createElement('div');
       wrap.className = 'bj-hand' + (active === h ? ' is-active' : '');
 
       var cardsWrap = document.createElement('div');
       cardsWrap.className = 'bj-hand-cards';
-      h.cards.forEach(function (c) { cardsWrap.appendChild(CG.cardEl(c, {})); });
+      var key = 'hand' + hi;
+      var prev = state.seen[key] || 0;
+      h.cards.forEach(function (c, ci) {
+        cardsWrap.appendChild(CG.cardEl(c, { cls: ci >= prev ? 'deal-in' : '' }));
+      });
+      state.seen[key] = h.cards.length;
       wrap.appendChild(cardsWrap);
 
       var val = handValue(h.cards);
       var tag = document.createElement('span');
       tag.className = 'score-tag' + (val.total > 21 ? ' bust' : (h.bj ? ' bj' : ''));
-      tag.textContent = val.total > 21 ? val.total + ' 버스트' : String(val.total);
+      tag.textContent = h.cards.length ? (val.total > 21 ? val.total + ' 버스트' : String(val.total)) : '–';
       wrap.appendChild(tag);
 
       if (h.result) {
@@ -720,26 +910,30 @@
 
   function renderMessage() {
     el.message.className = 'bj-message';
-    var msg = state.message;
+    var msg = state.stage || state.message;
     if (!msg) {
       if (state.phase === 'player') msg = '히트 또는 스탠드를 선택하세요';
       else if (state.phase === 'aiplay') msg = (currentSeat() ? currentSeat().name : 'AI') + '가 카드를 고르는 중…';
       else if (state.phase === 'dealer') msg = '딜러가 카드를 받습니다…';
+      else if (state.phase === 'dealing') msg = '카드 나누는 중…';
       else msg = '베팅을 선택하고 딜을 누르세요';
     }
-    if (/승리/.test(msg)) el.message.classList.add('win');
-    if (/패배/.test(msg) && !/승리/.test(msg)) el.message.classList.add('lose');
+    if (/승리|블랙잭/.test(msg)) el.message.classList.add('win');
+    if (/패배|버스트/.test(msg) && !/승리/.test(msg)) el.message.classList.add('lose');
     if (/푸시/.test(msg) && !/승리/.test(msg) && !/패배/.test(msg)) el.message.classList.add('push');
     el.message.textContent = msg;
   }
 
   function renderControls() {
     var betting = state.phase === 'betting';
+    var settled = state.phase === 'settled';
     el.view.classList.toggle('is-playing', !betting);
     var chipsBtns = el.betRow.querySelectorAll('.chip');
     for (var i = 0; i < chipsBtns.length; i++) chipsBtns[i].disabled = !betting || state.chips <= 0;
     el.deal.disabled = !betting || state.chips < MIN_BET;
-    el.betRow.style.opacity = betting ? '1' : '.45';
+    el.deal.hidden = settled;
+    el.nextRound.hidden = !settled;
+    el.betRow.style.opacity = betting ? '1' : '.4';
     el.betRow.style.pointerEvents = betting ? 'auto' : 'none';
 
     var playing = state.phase === 'player';
@@ -786,7 +980,10 @@
   el.betRow.addEventListener('click', function (e) {
     var btn = e.target.closest('[data-chip]');
     if (!btn) return;
-    addBet(parseInt(btn.getAttribute('data-chip'), 10));
+    var amt = parseInt(btn.getAttribute('data-chip'), 10);
+    if (state.phase !== 'betting' || btn.disabled) return;
+    addBet(amt);
+    flyChip(btn, amt);
   });
   el.allIn.addEventListener('click', function () {
     if (state.phase !== 'betting') return;
@@ -871,7 +1068,7 @@
     if (k === 'h') hit();
     else if (k === 's') stand();
     else if (k === 'd') doubleDown();
-    else if (k === ' ') { e.preventDefault(); if (state.phase === 'betting') deal(); }
+    else if (k === ' ') { e.preventDefault(); if (state.phase === 'betting') deal(); else if (state.phase === 'settled') nextRound(); }
   });
 
   /* ══════════════ 공개 API ══════════════ */

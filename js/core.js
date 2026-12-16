@@ -6,7 +6,10 @@
 
   var DEFAULTS = {
     onecard: { wins: 0, losses: 0, games: 0, records: {} },
-    blackjack: { chips: 1000, wins: 0, losses: 0, pushes: 0, bj: 0, rounds: 0, best: 1000, table: {} }
+    blackjack: { chips: 1000, wins: 0, losses: 0, pushes: 0, bj: 0, rounds: 0, best: 1000, table: {} },
+    liar: { wins: 0, losses: 0, games: 0, liarWins: 0, liarLoss: 0 },
+    bluemarble: { wins: 0, losses: 0, games: 0 },
+    mafia: { wins: 0, losses: 0, games: 0 }
   };
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -22,7 +25,7 @@
       if (raw) { try { parsed = JSON.parse(raw) || {}; } catch (e) { parsed = {}; } }
       var data = clone(DEFAULTS);
       if (parsed && typeof parsed === 'object') {
-        ['onecard', 'blackjack'].forEach(function (key) {
+        ['onecard', 'blackjack', 'liar', 'bluemarble', 'mafia'].forEach(function (key) {
           var src = parsed[key];
           if (!src || typeof src !== 'object') return;
           for (var k in data[key]) {
@@ -52,6 +55,15 @@
     resetBlackjack: function () {
       var d = this.read();
       d.blackjack = { chips: 1000, wins: 0, losses: 0, pushes: 0, bj: 0, rounds: 0, best: 1000, table: {} };
+      this.write();
+    },
+    resetGame: function (key) {
+      var d = this.read();
+      if (!d[key]) return;
+      if (key === 'onecard') d.onecard = { wins: 0, losses: 0, games: 0, records: {} };
+      else if (key === 'blackjack') d.blackjack = { chips: 1000, wins: 0, losses: 0, pushes: 0, bj: 0, rounds: 0, best: 1000, table: {} };
+      else if (key === 'liar') d.liar = { wins: 0, losses: 0, games: 0, liarWins: 0, liarLoss: 0 };
+      else d[key] = { wins: 0, losses: 0, games: 0 };
       this.write();
     }
   };

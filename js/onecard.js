@@ -48,6 +48,7 @@
 
   var S = null;
   var timer = null;
+  var seen = { hand: 0, top: null, pending: 0 };
 
   /* ══════════════ 새 게임 ══════════════ */
   function rosterFor(count) {
@@ -69,6 +70,7 @@
     playerCount = n || playerCount || 2;
 
     var deck = CG.shuffle(CG.makeDeck(true));
+    seen = { hand: 0, top: null, pending: 0 };
     var ids = rosterFor(playerCount);
     rosterIds = ids.slice();
     var players = [{ name: '나', human: true, hand: [], out: false, declared: false, char: null, say: null }];
@@ -107,7 +109,6 @@
     render();
     beginTurn();
   }
-
   function nameOf(i) { return S.players[i].human ? '나' : S.players[i].name; }
   function activeCount() { return S.players.filter(function (p) { return !p.out; }).length; }
   function lvl() { return LEVEL[level] || LEVEL.normal; }
@@ -589,7 +590,11 @@
     el.deckCount.textContent = S.deck.length;
     el.discard.innerHTML = '';
     var top = S.discard[S.discard.length - 1];
-    if (top) el.discard.appendChild(CG.cardEl(top, {}));
+    if (top) {
+      var isNew = seen.top !== null && seen.top !== top.id;
+      el.discard.appendChild(CG.cardEl(top, { cls: isNew ? 'slam' : '' }));
+      seen.top = top.id;
+    }
     el.deck.classList.toggle('is-hint',
       S.status === 'playing' && S.turn === 0 && S.pending === 0 && S.players[0].hand.filter(isPlayable).length === 0);
 
@@ -605,9 +610,18 @@
     if (S.pending > 0) {
       el.attack.hidden = false;
       el.attack.innerHTML = '공격 <b>+' + S.pending + '</b>';
+      if (S.pending > seen.pending) {
+        el.attack.classList.remove('is-hot');
+        void el.attack.offsetWidth;
+        el.attack.classList.add('is-hot');
+        el.felt.classList.remove('is-shake');
+        void el.felt.offsetWidth;
+        el.felt.classList.add('is-shake');
+      }
     } else {
       el.attack.hidden = true;
     }
+    seen.pending = S.pending;
 
     el.dir.textContent = S.dir === 1 ? '↻ 시계방향' : '↺ 반시계방향';
   }
@@ -617,16 +631,19 @@
     var hint = hintOn ? computeHint() : null;
     el.hand.innerHTML = '';
     var canAct = S.status === 'playing' && S.turn === 0;
-    me.hand.forEach(function (c) {
+    var prevCount = seen.hand;
+    me.hand.forEach(function (c, ci) {
       var playable = canAct && (S.pending > 0 ? (attackValue(c) > 0 && isPlayable(c)) : isPlayable(c));
       var node = CG.cardEl(c, {
         playable: playable,
         dead: canAct && !playable,
-        hint: hint && hint.cardId === c.id
+        hint: hint && hint.cardId === c.id,
+        cls: ci >= prevCount ? 'deal-in' : ''
       });
       node.addEventListener('click', function () { onCardClick(c); });
       el.hand.appendChild(node);
     });
+    seen.hand = me.hand.length;
     el.myCount.textContent = me.hand.length + '장';
     el.meHead.classList.toggle('is-turn', S.turn === 0 && S.status !== 'over');
     CG.fitHand(el.hand);
