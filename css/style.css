@@ -3041,3 +3041,18 @@ main{ display: flex; width: 100%; }
 }
 @keyframes twinkleSlow{ 0%,100%{ opacity: .5; } 50%{ opacity: 1; } }
 .mf-night > *{ position: relative; }
+
+/* 아주 낮은 가로 화면(768×540 등): 로비를 한 화면에 */
+@media (orientation: landscape) and (max-height: 620px){
+  .lobby-inner{ padding: 8px 12px 10px; gap: 8px; }
+  .lobby-hero h1{ font-size: 18px; line-height: 1.15; }
+  .lobby-hero .lede{ display: none; }
+  .eyebrow{ font-size: 9px; padding: 3px 8px; }
+  .game-picker{ gap: 7px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .game-card{ padding: 8px 10px; gap: 5px; }
+  .gc-title{ font-size: 13.5px; }
+  .gc-desc{ font-size: 9.5px; }
+  .gc-emoji svg, .gc-emoji{ width: 18px; height: 18px; font-size: 15px; }
+  .gc-foot{ padding-top: 4px; }
+  .lobby-foot{ font-size: 9.5px; }
+}
