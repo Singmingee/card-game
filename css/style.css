@@ -2920,9 +2920,9 @@ main{ display: flex; width: 100%; }
   .lr-face.front b{ font-size: 18px; }
   .lr-face.front em{ font-size: 13px; }
   .lr-hints{ max-height: 30vh; }
-  .bm-board{ width: min(100%, 50vh, 460px); }
-  .bm-cell{ font-size: clamp(6px, .95vw, 8.5px); }
-  .bm-cell .bm-cp{ font-size: 7px; }
+  .bm-board{ width: min(100%, 66vh, 560px); }
+  .bm-cell{ font-size: clamp(8px, 1.25vw, 11px); }
+  .bm-cell .bm-cp{ font-size: 9px; }
   .bm-cell .bm-ce{ font-size: 9px; }
   .mf-chat{ min-height: 70px; }
   .mf-targets .mf-target{ padding: 5px 11px 5px 6px; font-size: 11.5px; }
@@ -2936,7 +2936,7 @@ main{ display: flex; width: 100%; }
   .felt{ padding: 6px; }
   .oc-opponents{ padding-top: 14px; }
   .lr-card{ width: clamp(100px, 17vh, 140px); height: clamp(140px, 24vh, 196px); }
-  .bm-board{ width: min(100%, 42vh, 360px); }
+  .bm-board{ width: min(100%, 54vh, 430px); }
   .bj-hand .card{ width: calc(var(--card-w) * .6); }
   .bet-row .chip{ width: 34px; height: 34px; font-size: 10px; }
   .bj-phase{ font-size: 10.5px; padding: 3px 10px; }
