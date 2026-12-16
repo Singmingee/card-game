@@ -464,7 +464,7 @@
         '<span class="bm-die' + (p.phase === 'rolling' ? ' rolling' : '') + '">' + diceFace(p.dice[0]) + '</span>' +
         '<span class="bm-die' + (p.phase === 'rolling' ? ' rolling' : '') + '">' + diceFace(p.dice[1]) + '</span>' +
       '</div>' +
-      '<div class="bm-turnbar"><b>' + CG.esc(cur.name) + '</b>님 차례</div>' +
+      '<div class="bm-turnbar">' + (p.turn === me ? '<b>내 차례</b>' : '<b>' + CG.esc(cur.name) + '</b>님 차례') + '</div>' +
       '<div class="bm-fund">사회복지기금 ' + CG.fmt(p.fund) + '만</div>' +
       '</div>';
     html += '</div></div>';

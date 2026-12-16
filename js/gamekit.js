@@ -120,14 +120,9 @@
     ctl.buildPlayers = function () {
       var n = ctl.playerCount;
       var out = [{ name: '나', isAI: false, char: null }];
-      var used = [];
+      var pool = GK.NAMES.slice();
       for (var i = 0; i < n - 1; i++) {
-        var c = null;
-        for (var k = 0; k < CG.CHARACTERS.length; k++) {
-          if (used.indexOf(CG.CHARACTERS[k].id) < 0) { c = CG.CHARACTERS[k]; break; }
-        }
-        if (!c) c = CG.CHARACTERS[i % CG.CHARACTERS.length];
-        used.push(c.id);
+        var c = pool[i % pool.length];
         out.push({ name: c.name, isAI: true, char: c });
       }
       return out;
@@ -174,7 +169,23 @@
       '</div>';
   }
 
+  /* ── AI 상대 이름 풀 (최대 8인까지 중복 없이) ── */
+  var NAMES = (function () {
+    var base = CG.CHARACTERS.map(function (c) { return { name: c.name, initial: c.initial, hue: c.hue }; });
+    var extra = [
+      { name: '수아', initial: '수', hue: 320 },
+      { name: '하준', initial: '하', hue: 24 },
+      { name: '예린', initial: '예', hue: 282 },
+      { name: '지호', initial: '지', hue: 192 },
+      { name: '서윤', initial: '서', hue: 340 },
+      { name: '태윤', initial: '태', hue: 104 },
+      { name: '유나', initial: '유', hue: 52 }
+    ];
+    return base.concat(extra);
+  })();
+
   window.GK = {
+    NAMES: NAMES,
     Session: Session,
     localGame: localGame,
     bind: bind,

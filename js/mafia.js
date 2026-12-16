@@ -480,6 +480,7 @@
     return {
       role: p.role, alive: p.alive,
       mafia: aliveMafia(s).map(function (i) { return s.players[i].name; }),
+      mafiaIdx: s.players.reduce(function (acc, pl, i) { if (pl.role === 'mafia') acc.push(i); return acc; }, []),
       policeInfo: s.policeInfo
     };
   }
@@ -574,7 +575,7 @@
       p.players.forEach(function (pl, i) {
         if (i === me) return;
         if (!pl.alive) return;
-        if (step === 'mafia' && pl.role === 'mafia') return;
+        if (step === 'mafia' && my.mafiaIdx && my.mafiaIdx.indexOf(i) >= 0) return;
         var act = step === 'mafia' ? 'mafia' : (step === 'police' ? 'police' : 'doctor');
         html += '<button class="mf-target" data-act=\'{"t":"' + act + '","target":' + i + '}\'>' +
           GK.avatar(pl.name, pl.char) + '<span>' + CG.esc(pl.name) + '</span></button>';

@@ -2173,11 +2173,19 @@ main{ display: flex; width: 100%; }
 .bj-phase.ph-settled{ background: linear-gradient(90deg, rgba(232,198,124,.18), rgba(255,255,255,.03)); }
 
 /* ── 블랙잭 결과 카드 ── */
+.bj-result-backdrop{
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(3,9,7,.5);
+  backdrop-filter: blur(2px);
+  animation: fadeIn .25s ease both;
+}
 .bj-result{
-  position: absolute;
+  position: fixed;
   left: 50%; top: 50%;
   transform: translate(-50%, -50%);
-  z-index: 16;
+  z-index: 56;
   min-width: 190px;
   max-width: min(92%, 340px);
   display: flex;
@@ -2382,9 +2390,16 @@ main{ display: flex; width: 100%; }
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 6px;
+  padding: 10px;
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,.05);
+  background: radial-gradient(80% 70% at 50% 0%, rgba(78,211,164,.07), transparent 70%), rgba(0,0,0,.14);
   overflow-y: auto;
+  scrollbar-width: none;
 }
+.lr-stage::-webkit-scrollbar{ display: none; }
+.mf-night, .mf-chat, .lr-hints{ scrollbar-width: none; }
+.mf-night::-webkit-scrollbar, .mf-chat::-webkit-scrollbar, .lr-hints::-webkit-scrollbar{ display: none; }
 .lr-card-wrap{ perspective: 1100px; }
 .lr-card{
   position: relative;
@@ -2465,8 +2480,9 @@ main{ display: flex; width: 100%; }
   border: 1px solid var(--line);
   font-size: 12px;
   line-height: 1.45;
-  animation: bubbleIn .26s both;
+  animation: hintIn .26s both;
 }
+@keyframes hintIn{ from{ opacity: 0; transform: translateY(-4px); } to{ opacity: 1; transform: none; } }
 .lr-hint.me{ border-color: rgba(232,198,124,.4); background: rgba(232,198,124,.1); }
 .lr-hn{ font-weight: 800; color: var(--gold); flex: 0 0 auto; font-size: 11px; }
 .lr-ht{ color: var(--cream); }
@@ -2577,7 +2593,7 @@ main{ display: flex; width: 100%; }
   grid-template-columns: repeat(7, 1fr);
   grid-template-rows: repeat(7, 1fr);
   gap: 3px;
-  width: min(100%, 54vh, 520px);
+  width: min(100%, 58vh, 560px);
   aspect-ratio: 1 / 1;
   padding: 4px;
   border-radius: 18px;
@@ -2595,7 +2611,7 @@ main{ display: flex; width: 100%; }
   border-radius: 7px;
   border: 1px solid rgba(255,255,255,.08);
   background: rgba(255,255,255,.04);
-  font-size: clamp(6.5px, 1.05vw, 9.5px);
+  font-size: clamp(7.5px, 1.25vw, 11px);
   line-height: 1.1;
   text-align: center;
   overflow: hidden;
@@ -2894,7 +2910,7 @@ main{ display: flex; width: 100%; }
   .lr-face.front b{ font-size: 18px; }
   .lr-face.front em{ font-size: 13px; }
   .lr-hints{ max-height: 30vh; }
-  .bm-board{ width: min(100%, 46vh, 430px); }
+  .bm-board{ width: min(100%, 50vh, 460px); }
   .bm-cell{ font-size: clamp(6px, .95vw, 8.5px); }
   .bm-cell .bm-cp{ font-size: 7px; }
   .bm-cell .bm-ce{ font-size: 9px; }

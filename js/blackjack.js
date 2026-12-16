@@ -38,6 +38,7 @@
     phaseText: document.getElementById('bjPhaseText'),
     result: document.getElementById('bjResult'),
     resultMini: document.getElementById('bjResultMini'),
+    resultBackdrop: document.getElementById('bjResultBackdrop'),
     nextRound: document.getElementById('bjNextRound')
   };
   if (!el.view) return;
@@ -710,11 +711,13 @@
     if (!r) {
       el.result.hidden = true;
       el.resultMini.hidden = true;
+      if (el.resultBackdrop) el.resultBackdrop.hidden = true;
       return;
     }
     var netTxt = r.net > 0 ? '+' + CG.fmt(r.net) + '칩' : (r.net < 0 ? CG.fmt(r.net) + '칩' : '본전');
     el.result.className = 'bj-result ' + r.kind;
     el.result.hidden = false;
+    if (el.resultBackdrop) el.resultBackdrop.hidden = false;
     el.result.innerHTML =
       '<div class="br-kind">' + CG.esc(r.title) + '</div>' +
       '<div class="br-net ' + (r.net > 0 ? 'up' : (r.net < 0 ? 'down' : '')) + '">' + netTxt + '</div>' +
