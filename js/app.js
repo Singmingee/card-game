@@ -14,7 +14,6 @@
   function show(name) {
     if (!views[name]) name = 'lobby';
     current = name;
-
     for (var key in views) {
       if (views[key]) views[key].classList.toggle('is-active', key === name);
     }
@@ -22,16 +21,15 @@
     for (var i = 0; i < tabEls.length; i++) {
       tabEls[i].classList.toggle('is-active', tabEls[i].getAttribute('data-view') === name);
     }
-    window.scrollTo({ top: 0, behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
-
+    window.scrollTo(0, 0);
     if (name === 'onecard' && window.OneCard) window.OneCard.onShow();
     if (name === 'blackjack' && window.Blackjack) window.Blackjack.onShow();
     if (name === 'lobby') updateLobby();
   }
 
-  tabs.forEach(function (el) {
-    el.addEventListener('click', function () {
-      var name = el.getAttribute('data-view');
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () {
+      var name = t.getAttribute('data-view');
       if (name) show(name);
     });
   });
@@ -40,85 +38,86 @@
     var d = CG.store.read();
     var oc = document.getElementById('lobbyOnecardStat');
     var bj = document.getElementById('lobbyBlackjackStat');
-    if (oc) oc.textContent = oc.games === 0 ? '아직 기록 없음' : d.onecard.wins + '승 ' + d.onecard.losses + '패';
+    if (oc) {
+      oc.textContent = d.onecard.games === 0
+        ? '아직 기록 없음'
+        : d.onecard.wins + '승 ' + d.onecard.losses + '패';
+    }
     if (bj) bj.textContent = '보유 칩 ' + CG.fmt(d.blackjack.chips);
   }
-  window.CG.onStatsChange = function () {
-    updateLobby();
-  };
+  window.CG.onStatsChange = updateLobby;
 
-  /* ══════════════ 규칙 모달 ══════════════ */
+  /* ══════════════ 규칙 ══════════════ */
   var RULES = {
     onecard: {
-      title: '🃏 원카드 규칙',
+      title: '원카드 · AI 캐릭터 대전',
       body:
-        '<h3>기본</h3><ul>' +
-        '<li>54장(52장 + <b>흑백 조커</b> · <b>컬러 조커</b>)으로 7장씩 나눠 갖고 시작합니다.</li>' +
-        '<li>바닥 카드와 <b>무늬</b> 또는 <b>숫자</b>가 같은 카드를 냅니다.</li>' +
-        '<li>조커는 어떤 카드로도 낼 수 있고, 낸 뒤 이어갈 <b>무늬를 고릅니다</b>.</li>' +
+        '<h3>가상 플레이어</h3><ul>' +
+        '<li><b>민수</b> · 공격형 — 큰 공격 카드를 아끼지 않고 밀어붙입니다.</li>' +
+        '<li><b>지은</b> · 신중형 — 카드를 아끼며 최소한의 카드로 막습니다.</li>' +
+        '<li><b>도윤</b> · 눈치형 — 손패가 적은 상대를 노리고 점프·반전을 계산해서 씁니다.</li>' +
+        '<li>상단 <b>상대 선택</b>에서 누구와 앉을지, <b>쉬움 / 보통 / 어려움</b>으로 AI 실력을 고릅니다.</li>' +
+        '</ul>' +
+        '<h3>기본 규칙</h3><ul>' +
+        '<li>54장(52장 + 흑백·컬러 조커)으로 <b>7장</b>씩 나눠 갖고 시작합니다.</li>' +
+        '<li>바닥 카드와 <b>무늬</b> 또는 <b>숫자</b>가 같은 카드를 냅니다. 조커는 어디에나 낼 수 있고 무늬를 정합니다.</li>' +
         '<li>낼 카드가 없으면 덱에서 <b>1장 받고 턴을 넘깁니다</b>. 덱이 비면 버린 더미를 다시 섞습니다.</li>' +
         '</ul>' +
         '<h3>공격 카드 (누적)</h3><ul>' +
         '<li><span class="kbd">2</span> +2 · <span class="kbd">A</span> +3 · <span class="kbd">♠A</span> +5 · ' +
         '<span class="kbd">흑백 조커</span> +5 · <span class="kbd">컬러 조커</span> +7 · <span class="kbd">K</span> +1</li>' +
-        '<li>공격은 <b>누적</b>됩니다. 공격 카드로 막으면 다음 사람에게 넘어가고, ' +
-        '못 막으면 쌓인 장수만큼 받고 턴이 넘어갑니다.</li>' +
-        '<li>공격을 받는 중에는 <b>공격 카드로만</b> 막을 수 있고, 무늬·숫자는 평소처럼 맞아야 합니다.</li>' +
+        '<li>공격 카드로 막으면 다음 사람에게 <b>누적</b>되고, 못 막으면 쌓인 장수만큼 받습니다.</li>' +
         '</ul>' +
         '<h3>특수 카드</h3><ul>' +
-        '<li><span class="kbd">7</span> <b>무늬 선택</b> — 다음 사람은 지정한 무늬(또는 7)를 내야 합니다.</li>' +
-        '<li><span class="kbd">J</span> <b>점프</b> — 다음 사람을 건너뜁니다.</li>' +
-        '<li><span class="kbd">Q</span> <b>방향 반전</b> — 2인일 때는 상대를 건너뛰어 한 턴 더 갖습니다.</li>' +
-        '<li><span class="kbd">K</span> <b>한 장 더</b> — 다음 사람이 1장 받습니다.</li>' +
+        '<li><span class="kbd">7</span> 무늬 선택 · <span class="kbd">J</span> 점프 · ' +
+        '<span class="kbd">Q</span> 방향 반전(2인은 한 턴 더) · <span class="kbd">K</span> 한 장 더</li>' +
         '</ul>' +
         '<h3>원카드! · 승패</h3><ul>' +
-        '<li>손에 <b>1장</b>이 남으면 <b>🃏 원카드!</b> 를 외쳐야 합니다. 외치지 않으면 <b>2장</b>을 받습니다.</li>' +
-        '<li><b>0장</b>이 되면 승리, <b>15장 이상</b>이 되면 파산으로 패배합니다.</li>' +
+        '<li>손에 <b>1장</b>이 남으면 <b>원카드!</b>를 외쳐야 합니다. 외치지 않으면 <b>2장</b>을 받습니다.</li>' +
+        '<li><b>0장</b>이 되면 승리, <b>15장 이상</b>이면 파산입니다. 판이 끝나면 <b>순위</b>가 표시됩니다.</li>' +
         '</ul>' +
-        '<div class="rule-note">전적은 이 브라우저에 저장됩니다.</div>' +
+        '<div class="rule-note">연습 힌트를 켜 두면 지금 낼 카드와 주의점을 알려 줍니다. 전적은 이 브라우저에 저장됩니다.</div>' +
         '<div class="rule-actions"><button class="btn" id="ruleResetOnecard">전적 초기화</button></div>'
     },
     blackjack: {
-      title: '🎰 블랙잭 규칙',
+      title: '블랙잭 · AI 테이블 대전',
       body:
-        '<h3>목표</h3><ul>' +
-        '<li>카드 합계를 <b>21에 가깝게</b> 만들되 넘지 않게, 딜러보다 높으면 이깁니다.</li>' +
-        '<li>21을 넘으면 <b>버스트</b>로 즉시 패배합니다.</li>' +
-        '<li><span class="kbd">A</span>는 1 또는 11로 <b>자동 계산</b>되고, 그림 카드는 10입니다.</li>' +
+        '<h3>가상 플레이어와 한 테이블</h3><ul>' +
+        '<li><b>AI 플레이어 없음 / 2명 / 3명</b> 중에서 고릅니다. AI들도 각자 칩을 걸고 히트·스탠드·더블로 겨룹니다.</li>' +
+        '<li>매 라운드 <b>테이블 순위</b>가 표시됩니다. 칩이 가장 많은 사람이 1위, 칩이 0에 가까워지면 자동으로 충전합니다.</li>' +
+        '<li>성격이 달라 베팅과 플레이가 조금씩 다릅니다 — 민수는 크게 걸고, 지은은 조심스럽고, 도윤은 정석대로 둡니다.</li>' +
         '</ul>' +
-        '<h3>베팅과 지급</h3><ul>' +
-        '<li>시작 <b>1,000칩</b>. 10 / 50 / 100 / 500 · 올인으로 베팅합니다.</li>' +
-        '<li><b>내추럴 블랙잭</b>(첫 두 장 21)은 베팅의 <b>1.5배</b>를 더 받습니다.</li>' +
-        '<li>무승부는 <b>푸시</b>로 베팅한 칩을 돌려받습니다.</li>' +
-        '<li>칩이 10 미만이 되면 <b>무료 충전</b>으로 1,000칩을 받을 수 있습니다.</li>' +
+        '<h3>목표와 지급</h3><ul>' +
+        '<li>합계를 <b>21에 가깝게</b>, 딜러보다 높으면 승리. 21 초과는 <b>버스트</b>로 패배합니다.</li>' +
+        '<li><span class="kbd">A</span>는 1 또는 11로 <b>자동 계산</b>, 그림 카드는 10입니다.</li>' +
+        '<li><b>내추럴 블랙잭</b>(첫 두 장 21)은 베팅의 <b>1.5배</b> 지급, 무승부는 <b>푸시</b>로 돌려받습니다.</li>' +
         '</ul>' +
         '<h3>액션</h3><ul>' +
-        '<li><b>히트</b> — 카드를 한 장 더 받습니다.</li>' +
-        '<li><b>스탠드</b> — 카드를 그만 받습니다.</li>' +
-        '<li><b>더블</b> — 첫 두 장에서만, 베팅을 2배로 올리고 <b>한 장만</b> 더 받습니다.</li>' +
-        '<li><b>스플릿</b> — 같은 값 두 장을 두 패로 나눠 각각 베팅합니다. (에이스는 한 장씩 받고 종료)</li>' +
-        '</ul>' +
-        '<h3>딜러</h3><ul>' +
+        '<li><b>히트</b> · <b>스탠드</b> · <b>더블</b>(첫 두 장에서 베팅 2배, 한 장 더) · ' +
+        '<b>스플릿</b>(같은 값 두 장을 두 패로, 에이스는 한 장씩)</li>' +
         '<li>딜러는 <b>17 이상</b>이 될 때까지 받고 <b>17에서 멈춥니다</b>.</li>' +
         '</ul>' +
-        '<div class="rule-note">전적과 칩은 이 브라우저에 저장됩니다. 데스크톱에서는 <span class="kbd">H</span> 히트 · ' +
+        '<h3>연습 지원</h3><ul>' +
+        '<li><b>연습 힌트</b>를 켜면 내 패와 딜러 오픈 카드로 <b>정석(히트/스탠드/더블/스플릿)</b>을 알려 줍니다.</li>' +
+        '<li><b>칩 +1,000</b>으로 부담 없이 계속 연습할 수 있습니다.</li>' +
+        '</ul>' +
+        '<div class="rule-note">기록과 칩은 이 브라우저에 저장됩니다. 데스크톱에서는 <span class="kbd">H</span> 히트 · ' +
         '<span class="kbd">S</span> 스탠드 · <span class="kbd">D</span> 더블 · <span class="kbd">Space</span> 딜.</div>' +
         '<div class="rule-actions"><button class="btn" id="ruleResetBj">기록 초기화</button></div>'
-    },
-    lobby: null
+    }
   };
 
   function lobbyRulesBody() {
-    return '<h3>두 가지 게임</h3><ul>' +
-      '<li><b>🃏 원카드</b> — AI 1~3명과 겨루는 한국식 원카드. 공격 누적과 원카드 선언이 핵심입니다.</li>' +
-      '<li><b>🎰 블랙잭</b> — 칩을 걸고 딜러와 21을 겨루는 클래식 게임. 더블·스플릿까지 지원합니다.</li>' +
+    return '<h3>가상 AI 플레이어와 대전</h3><ul>' +
+      '<li><b>원카드</b> — 민수(공격형) · 지은(신중형) · 도윤(눈치형)과 1:1, 3인, 4인으로 겨룹니다.</li>' +
+      '<li><b>블랙잭</b> — AI 2~3명이 같은 테이블에 앉아 각자 칩을 걸고 순위를 겨룹니다.</li>' +
       '</ul>' +
       '<h3>이동</h3><ul><li>상단 탭에서 언제든 게임을 바꿀 수 있고, 로고를 누르면 로비로 돌아옵니다.</li></ul>' +
       '<div class="rule-actions"><button class="btn" id="ruleGoOnecard">원카드 규칙</button>' +
       '<button class="btn" id="ruleGoBj">블랙잭 규칙</button></div>';
   }
 
-  function wireRules(root, key) {
+  function wireRules(root) {
     var ocReset = root.querySelector('#ruleResetOnecard');
     if (ocReset) ocReset.addEventListener('click', function () {
       CG.store.resetOnecard();
@@ -129,7 +128,7 @@
     });
     var bjReset = root.querySelector('#ruleResetBj');
     if (bjReset) bjReset.addEventListener('click', function () {
-      CG.store.resetBlackjack(false);
+      CG.store.resetBlackjack();
       CG.closeModal();
       updateLobby();
       if (window.Blackjack) window.Blackjack.resetStats();
@@ -142,19 +141,17 @@
   }
 
   function openRules(key) {
-    if (key === 'lobby' || !RULES[key]) {
-      CG.openModal({ title: '게임 안내', body: lobbyRulesBody(), onOpen: function (r) { wireRules(r, 'lobby'); } });
+    if (!RULES[key]) {
+      CG.openModal({ title: '게임 안내', body: lobbyRulesBody(), onOpen: wireRules });
       return;
     }
-    CG.openModal({ title: RULES[key].title, body: RULES[key].body, onOpen: function (r) { wireRules(r, key); } });
+    CG.openModal({ title: RULES[key].title, body: RULES[key].body, onOpen: wireRules });
   }
 
   var helpBtn = document.getElementById('helpBtn');
   if (helpBtn) helpBtn.addEventListener('click', function () { openRules(current); });
 
-  /* 시작 */
+  CG.openRules = openRules;
   updateLobby();
   show('lobby');
-
-  if (typeof window.CG === 'object') window.CG.openRules = openRules;
 })();

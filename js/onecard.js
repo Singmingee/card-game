@@ -1,4 +1,4 @@
-/* 원카드 — 한국 표준 룰 (공격 누적 · 점프 · 반전 · 무늬 선택 · 원카드 선언) */
+/* 원카드 — 가상 AI 플레이어 대전 (캐릭터 성격 · 난이도 · 리액션 · 랭킹) */
 (function () {
   'use strict';
   var CG = window.CG;
@@ -22,37 +22,65 @@
     shout: document.getElementById('ocShout'),
     stats: document.getElementById('ocStats'),
     players: document.getElementById('ocPlayers'),
-    newBtn: document.getElementById('ocNew')
+    diff: document.getElementById('ocDiff'),
+    hintBtn: document.getElementById('ocHintBtn'),
+    hint: document.getElementById('ocHint'),
+    hintText: document.getElementById('ocHintText'),
+    newBtn: document.getElementById('ocNew'),
+    rosterBtn: document.getElementById('ocRoster')
   };
   if (!el.view) return;
 
-  var AI_META = [
-    { name: '지우', face: '🙂' },
-    { name: '하늘', face: '😎' },
-    { name: '도윤', face: '🤖' }
-  ];
   var HAND_LIMIT = 15;
   var DECLARE_ALLOWED_AT = 2;
 
-  var S = null;
+  /* 난이도별 실력 파라미터 */
+  var LEVEL = {
+    easy: { random: 0.55, declare: 0.55, defend: 0.6, scout: 0.15, label: '쉬움' },
+    normal: { random: 0.16, declare: 0.85, defend: 0.95, scout: 0.6, label: '보통' },
+    hard: { random: 0.0, declare: 1.0, defend: 1.0, scout: 1.0, label: '어려움' }
+  };
+
   var playerCount = 2;
+  var level = 'normal';
+  var hintOn = true;
+  var rosterIds = ['minsu'];
+
+  var S = null;
   var timer = null;
 
-  /* ══════════════ 상태 ══════════════ */
+  /* ══════════════ 새 게임 ══════════════ */
+  function rosterFor(count) {
+    var need = count - 1;
+    var ids = rosterIds.slice();
+    while (ids.length < need) {
+      var cand = null;
+      for (var i = 0; i < CG.CHARACTERS.length; i++) {
+        if (ids.indexOf(CG.CHARACTERS[i].id) < 0) { cand = CG.CHARACTERS[i].id; break; }
+      }
+      if (!cand) break;
+      ids.push(cand);
+    }
+    return ids.slice(0, need);
+  }
+
   function newGame(n) {
     clearTimeout(timer);
     playerCount = n || playerCount || 2;
 
     var deck = CG.shuffle(CG.makeDeck(true));
-    var players = [{ name: '나', human: true, hand: [], out: false, declared: false }];
-    for (var i = 0; i < playerCount - 1; i++) {
-      players.push({ name: AI_META[i].name, human: false, hand: [], out: false, declared: false });
-    }
-    // 7장씩 배분
+    var ids = rosterFor(playerCount);
+    rosterIds = ids.slice();
+    var players = [{ name: '나', human: true, hand: [], out: false, declared: false, char: null, say: null }];
+    ids.forEach(function (id) {
+      var c = CG.characterById(id);
+      players.push({ name: c.name, human: false, hand: [], out: false, declared: false, char: c, style: c.style, say: null });
+    });
+
     for (var r = 0; r < 7; r++) {
       for (var p = 0; p < players.length; p++) players[p].hand.push(deck.pop());
     }
-    // 시작 카드는 숫자 카드(공격/특수 아닌 카드)로
+
     var top = null;
     for (var g = 0; g < deck.length; g++) {
       var c = deck.pop();
@@ -72,7 +100,8 @@
       status: 'playing',
       lastPlayed: top,
       await: null,
-      result: null
+      result: null,
+      round: (CG.store.read().onecard.games || 0) + 1
     };
 
     render();
@@ -81,6 +110,7 @@
 
   function nameOf(i) { return S.players[i].human ? '나' : S.players[i].name; }
   function activeCount() { return S.players.filter(function (p) { return !p.out; }).length; }
+  function lvl() { return LEVEL[level] || LEVEL.normal; }
 
   /* ══════════════ 규칙 ══════════════ */
   function needsSuit(card) {
@@ -115,6 +145,48 @@
       }
     }
     return i;
+  }
+
+  function neighbor(pi, forward) {
+    var dir = forward ? S.dir : -S.dir;
+    var total = S.players.length;
+    var i = pi;
+    for (var g = 0; g < total; g++) {
+      i = (i + dir + total) % total;
+      if (!S.players[i].out) return S.players[i];
+    }
+    return S.players[pi];
+  }
+
+  function suitCount(pi, suit) {
+    if (!suit || suit === 'BJ' || suit === 'CJ') return 0;
+    var n = 0;
+    S.players[pi].hand.forEach(function (c) { if (c.suit === suit) n++; });
+    return n;
+  }
+
+  function majoritySuit(pi) {
+    var best = 'S', max = -1;
+    ['S', 'H', 'D', 'C'].forEach(function (s) {
+      var n = suitCount(pi, s);
+      if (n > max) { max = n; best = s; }
+    });
+    return best;
+  }
+
+  /* ══════════════ 리액션 ══════════════ */
+  function say(pi, kind, n) {
+    var p = S.players[pi];
+    if (!p || p.human || !p.char) return;
+    var text = CG.line(p.char, kind, n);
+    if (!text) return;
+    p.say = text;
+    clearTimeout(p.sayTimer);
+    p.sayTimer = setTimeout(function () {
+      p.say = null;
+      if (S && S.status !== 'over') renderOpponents();
+    }, 2800);
+    renderOpponents();
   }
 
   /* ══════════════ 카드 이동 ══════════════ */
@@ -173,33 +245,25 @@
     var p = S.players[S.turn];
     render();
     if (p.human) return;
-    timer = setTimeout(aiTurn, 620 + Math.random() * 180);
+    timer = setTimeout(aiTurn, 640 + Math.random() * 200);
   }
 
   function finishTurn(pi, card) {
     var step = 1;
     if (card.rank === 'J') {
       step = 2;
-      CG.toast(nameOf(pi) + ' 점프!');
+      say(pi, 'skip');
     }
     if (card.rank === 'Q') {
       S.dir *= -1;
       if (activeCount() === 2) step = 0;
-      CG.toast('방향 반전!');
+      say(pi, 'reverse');
     }
     S.turn = step === 0 ? pi : stepIdx(pi, step);
     beginTurn();
   }
 
   /* ══════════════ 카드 내기 ══════════════ */
-  function fallbackSuitFor(pi) {
-    var counts = { S: 0, H: 0, D: 0, C: 0 };
-    S.players[pi].hand.forEach(function (c) { if (counts[c.suit] != null) counts[c.suit]++; });
-    var best = 'S', max = -1;
-    ['S', 'H', 'D', 'C'].forEach(function (s) { if (counts[s] > max) { max = counts[s]; best = s; } });
-    return best;
-  }
-
   function doPlay(pi, card, suit) {
     var p = S.players[pi];
     var idx = -1;
@@ -212,7 +276,11 @@
 
     var atk = attackValue(card);
     if (atk > 0) S.pending += atk;
-    S.activeSuit = needsSuit(card) ? (suit || fallbackSuitFor(pi)) : card.suit;
+    S.activeSuit = needsSuit(card) ? (suit || majoritySuit(pi)) : card.suit;
+
+    if (!p.human && !needsSuit(card)) {
+      if (Math.random() < 0.45) say(pi, 'play');
+    }
 
     if (p.hand.length === 0) {
       render();
@@ -227,9 +295,9 @@
         render();
         return;
       }
-      if (Math.random() < 0.85) {
+      if (Math.random() < lvl().declare) {
         p.declared = true;
-        CG.toast(p.name + ': 원카드!', 'good');
+        say(pi, 'onecard');
       } else {
         CG.toast(p.name + '가 원카드를 외치지 않아 2장을 받습니다', 'warn');
         drawCards(pi, 2);
@@ -240,24 +308,52 @@
   }
 
   /* ══════════════ AI ══════════════ */
-  function pickDefense(defs, nextHandCount) {
-    var sorted = defs.slice().sort(function (a, b) { return attackValue(b) - attackValue(a); });
-    if (nextHandCount <= 4) return sorted[0];
-    return sorted[sorted.length - 1];
+  function pickDefense(pi, defs) {
+    var p = S.players[pi];
+    var L = lvl();
+    if (Math.random() < L.random) return CG.rand(defs);
+    var sorted = defs.slice().sort(function (a, b) { return attackValue(a) - attackValue(b); });
+    var nextN = neighbor(pi, true).hand.length;
+    if (p.style === 'aggressive') return sorted[sorted.length - 1];
+    if (p.style === 'sharp') return (nextN <= 3 && L.scout > 0.5) ? sorted[sorted.length - 1] : sorted[0];
+    return sorted[0];
   }
 
   function pickPlay(pi, plays) {
-    var next = S.players[stepIdx(pi, 1)];
-    var nextLow = next && next.hand.length <= 3;
+    var p = S.players[pi];
+    var L = lvl();
+    if (Math.random() < L.random) return CG.rand(plays);
+
+    var next = neighbor(pi, true);
+    var prev = neighbor(pi, false);
+    var nextN = next.hand.length;
+    var prevN = prev.hand.length;
+    var threat = nextN <= 3;
+    var urgent = nextN <= 2;
+    var scout = L.scout * (p.style === 'sharp' ? 1.25 : (p.style === 'cautious' ? 0.8 : 1));
+
     var best = null, bestScore = -1e9;
     plays.forEach(function (c) {
-      var sc = Math.random() * 6;
+      var sc = Math.random() * 5;
       var atk = attackValue(c);
-      if (needsSuit(c)) sc += 16;
-      if (atk > 0) sc += nextLow ? 60 + atk * 4 : 22 + atk;
-      if (c.rank === 'J') sc += nextLow ? 46 : 12;
-      if (c.rank === 'Q') sc += 6;
-      if (c.suit === S.activeSuit) sc += 4;
+
+      if (atk > 0) {
+        var base = 16 + atk * 2;
+        if (p.style === 'aggressive') base += 22 + atk * 3;
+        else if (p.style === 'cautious') base -= 12;
+        if (urgent) base += 70 * scout;
+        else if (threat) base += 38 * scout;
+        sc += base;
+      }
+
+      if (c.rank === 'J') sc += urgent ? 62 * scout : (threat ? 24 * scout : 5);
+      if (c.rank === 'Q') sc += (prevN < nextN && prevN <= 2) ? 48 * scout : 4;
+      if (c.rank === '7') sc += 9 + (p.style === 'sharp' ? 6 : 0);
+      if (c.suit === 'BJ' || c.suit === 'CJ') sc += (urgent || threat) ? -6 : -26;
+
+      /* 손패 유지: 많은 무늬는 남기고 적은 무늬부터 정리 */
+      sc += (4 - suitCount(pi, c.suit)) * 1.3;
+
       if (sc > bestScore) { bestScore = sc; best = c; }
     });
     return best;
@@ -274,15 +370,16 @@
     /* ① 공격을 받은 상황 */
     if (S.pending > 0) {
       var defs = plays.filter(function (c) { return attackValue(c) > 0; });
-      if (defs.length) {
-        var card = pickDefense(defs, S.players[stepIdx(pi, 1)].hand.length);
-        doPlay(pi, card, fallbackSuitFor(pi));
+      if (defs.length && Math.random() < lvl().defend) {
+        var card = pickDefense(pi, defs);
+        if (attackValue(card) > 0) say(pi, 'defend');
+        doPlay(pi, card, majoritySuit(pi));
         return;
       }
       var n = S.pending;
       S.pending = 0;
       drawCards(pi, n);
-      CG.toast(p.name + ': ' + n + '장 받음');
+      say(pi, 'hit');
       if (bust(pi)) { render(); afterBust(pi); return; }
       S.turn = stepIdx(pi, 1);
       beginTurn();
@@ -292,8 +389,8 @@
     /* ② 낼 카드가 없음 → 1장 받고 턴 넘김 */
     if (!plays.length) {
       var got = drawCards(pi, 1);
-      CG.toast(p.name + ': 카드 1장 받고 턴을 넘깁니다');
-      if (bust(pi) || got.length === 0) { render(); if (p.out) { afterBust(pi); return; } }
+      if (bust(pi)) { render(); afterBust(pi); return; }
+      if (got.length === 0) { S.turn = stepIdx(pi, 1); beginTurn(); return; }
       S.turn = stepIdx(pi, 1);
       beginTurn();
       return;
@@ -301,8 +398,13 @@
 
     /* ③ 카드 내기 */
     var choice = pickPlay(pi, plays);
-    if (needsSuit(choice)) doPlay(pi, choice, fallbackSuitFor(pi));
-    else doPlay(pi, choice);
+    if (needsSuit(choice)) {
+      var suit = level === 'easy' ? CG.rand(['S', 'H', 'D', 'C']) : majoritySuit(pi);
+      doPlay(pi, choice, suit);
+    } else {
+      if (attackValue(choice) > 0) say(pi, 'attack', attackValue(choice));
+      doPlay(pi, choice);
+    }
   }
 
   /* ══════════════ 사람 입력 ══════════════ */
@@ -313,12 +415,14 @@
   function askSuit(card, cb) {
     var names = { S: '스페이드', H: '하트', D: '다이아', C: '클럽' };
     var cls = { S: '', H: 'red', D: 'red', C: '' };
+    var mine = { S: 0, H: 0, D: 0, C: 0 };
+    S.players[0].hand.forEach(function (c) { if (mine[c.suit] != null) mine[c.suit]++; });
     var html = '<p style="margin-bottom:10px;color:#9bb3a7">' +
       (card.rank === '7' ? '7을 냈습니다.' : '조커를 냈습니다.') +
       ' 이어갈 무늬를 고르세요.</p><div class="suit-grid">';
     ['S', 'H', 'D', 'C'].forEach(function (s) {
       html += '<button class="suit-btn ' + cls[s] + '" data-suit="' + s + '">' +
-        CG.SUITS[s].sym + '<small>' + names[s] + '</small></button>';
+        CG.SUITS[s].sym + '<small>' + names[s] + (mine[s] ? ' · ' + mine[s] + '장' : '') + '</small></button>';
     });
     html += '</div>';
 
@@ -368,7 +472,7 @@
       var pi = S.await.pi;
       S.players[pi].declared = true;
       S.status = 'playing';
-      CG.toast('원카드! 🃏', 'good');
+      CG.toast('원카드!', 'good');
       var card = S.await.card;
       S.await = null;
       finishTurn(pi, card);
@@ -376,7 +480,7 @@
     }
     if (S.status === 'playing' && S.turn === 0 && me.hand.length > 0 && me.hand.length <= DECLARE_ALLOWED_AT) {
       me.declared = true;
-      CG.toast('원카드! 를 외쳤습니다 🃏', 'good');
+      CG.toast('원카드를 외쳤습니다', 'good');
       render();
     }
   }
@@ -407,15 +511,35 @@
     beginTurn();
   }
 
-  /* ══════════════ 종료 ══════════════ */
+  /* ══════════════ 종료 · 랭킹 ══════════════ */
+  function ranking() {
+    return S.players.map(function (p, i) { return { p: p, i: i }; }).sort(function (a, b) {
+      if (a.p.out !== b.p.out) return a.p.out ? 1 : -1;
+      return a.p.hand.length - b.p.hand.length;
+    });
+  }
+
   function endGame(outcome, winnerIdx, sub) {
     S.status = 'over';
     clearTimeout(timer);
-    S.result = { outcome: outcome, winner: winnerIdx, sub: sub || '' };
-    var stats = CG.store.read().onecard;
+    S.result = { outcome: outcome, winner: winnerIdx, sub: sub || '', rank: ranking() };
+
+    var d = CG.store.read();
+    var stats = d.onecard;
     stats.games += 1;
     if (outcome === 'win') stats.wins += 1; else stats.losses += 1;
+
+    S.players.forEach(function (p, i) {
+      if (i === 0 || !p.char) return;
+      var r = stats.records[p.char.id] || (stats.records[p.char.id] = { w: 0, l: 0 });
+      if (i === winnerIdx) r.l += 1; else r.w += 1;
+    });
+
     CG.store.write();
+    if (winnerIdx != null) say(winnerIdx, 'win');
+    var loser = ranking()[ranking().length - 1];
+    if (loser && loser.i !== winnerIdx) say(loser.i, 'lose');
+
     render();
     if (typeof window.CG.onStatsChange === 'function') window.CG.onStatsChange();
   }
@@ -427,6 +551,7 @@
     renderCenter();
     renderHand();
     renderStatus();
+    renderHint();
     updateStats();
     renderResult();
   }
@@ -445,7 +570,10 @@
       for (var m = 0; m < shown; m++) minis += '<span class="mini"></span>';
 
       node.innerHTML =
-        '<div class="opp-name">' + p.name + '</div>' +
+        (p.say ? '<div class="opp-bubble">' + CG.esc(p.say) + '</div>' : '') +
+        '<div class="opp-top">' + CG.avatarHTML(p.char) +
+        '<span class="opp-id"><span class="opp-name">' + p.name + '</span>' +
+        '<span class="opp-style">' + (p.char ? p.char.tag : '') + '</span></span></div>' +
         '<div class="opp-cards">' + minis + '<span class="opp-count">' + p.hand.length + '</span></div>' +
         (p.out ? '<div class="opp-tag">파산</div>' :
           (p.hand.length === 1 && p.declared ? '<div class="opp-tag is-shout">원카드</div>' : ''));
@@ -457,17 +585,14 @@
     el.deckCount.textContent = S.deck.length;
     el.discard.innerHTML = '';
     var top = S.discard[S.discard.length - 1];
-    if (top) {
-      var cardNode = CG.cardEl(top, {});
-      el.discard.appendChild(cardNode);
-    }
+    if (top) el.discard.appendChild(CG.cardEl(top, {}));
     el.deck.classList.toggle('is-hint',
       S.status === 'playing' && S.turn === 0 && S.pending === 0 && S.players[0].hand.filter(isPlayable).length === 0);
 
     if (top && needsSuit(top)) {
       var info = CG.SUITS[S.activeSuit];
       el.suitHint.hidden = false;
-      el.suitHint.className = 'suit-hint ' + info.cls.replace('joker joker-black', 'black').replace('joker joker-color', 'black');
+      el.suitHint.className = 'suit-hint ' + (info.cls.indexOf('red') >= 0 ? 'red' : 'black');
       el.suitHint.innerHTML = info.sym + '<small>선택</small>';
     } else {
       el.suitHint.hidden = true;
@@ -485,11 +610,16 @@
 
   function renderHand() {
     var me = S.players[0];
+    var hint = hintOn ? computeHint() : null;
     el.hand.innerHTML = '';
     var canAct = S.status === 'playing' && S.turn === 0;
     me.hand.forEach(function (c) {
       var playable = canAct && (S.pending > 0 ? (attackValue(c) > 0 && isPlayable(c)) : isPlayable(c));
-      var node = CG.cardEl(c, { playable: playable, dead: canAct && !playable });
+      var node = CG.cardEl(c, {
+        playable: playable,
+        dead: canAct && !playable,
+        hint: hint && hint.cardId === c.id
+      });
       node.addEventListener('click', function () { onCardClick(c); });
       el.hand.appendChild(node);
     });
@@ -500,16 +630,14 @@
 
   function renderStatus() {
     var me = S.players[0];
-    var html = '';
     el.take.hidden = true;
     el.take.className = 'btn btn-ghost';
 
     if (S.status === 'over') {
-      html = S.result && S.result.outcome === 'win'
-        ? '<b class="hl">승리!</b> 한 판 더 하시겠어요?'
-        : '<b class="warn">패배</b> 한 판 더 도전해 보세요.';
       el.shout.disabled = true;
-      el.status.innerHTML = html;
+      el.status.innerHTML = S.result && S.result.outcome === 'win'
+        ? '<b class="hl">승리!</b> 한 판 더 도전해 보세요.'
+        : '<b class="warn">패배</b> 한 판 더 도전해 보세요.';
       return;
     }
 
@@ -518,15 +646,15 @@
       el.take.className = 'btn btn-danger';
       el.take.textContent = '포기 (+2장)';
       el.shout.disabled = false;
-      el.shout.textContent = '🃏 원카드!';
-      el.status.innerHTML = '<span class="warn">🃏 원카드!</span> 를 외치세요. 외치지 않으면 <b>2장</b>을 받습니다.';
+      el.shout.textContent = '원카드!';
+      el.status.innerHTML = '<span class="warn">원카드!</span> 를 외치세요. 외치지 않으면 <b>2장</b>을 받습니다.';
       return;
     }
 
     if (S.turn !== 0) {
       var cur = S.players[S.turn];
       el.shout.disabled = true;
-      html = '<b>' + cur.name + '</b> 차례예요';
+      var html = '<b>' + cur.name + '</b> 차례예요';
       if (S.pending > 0) html += ' · <span class="warn">공격 ' + S.pending + '장 처리 중</span>';
       el.status.innerHTML = html;
       return;
@@ -538,11 +666,9 @@
       el.take.hidden = false;
       el.take.className = 'btn btn-danger';
       el.take.textContent = S.pending + '장 받기';
-      if (defs.length) {
-        el.status.innerHTML = '<span class="warn">공격 +' + S.pending + '</span> · 공격 카드로 막거나 <b>' + S.pending + '장</b>을 받으세요.';
-      } else {
-        el.status.innerHTML = '<span class="warn">공격 +' + S.pending + '</span> · 막을 카드가 없어요. <b>' + S.pending + '장</b>을 받아야 합니다.';
-      }
+      el.status.innerHTML = defs.length
+        ? '<span class="warn">공격 +' + S.pending + '</span> · 공격 카드로 막거나 <b>' + S.pending + '장</b>을 받으세요.'
+        : '<span class="warn">공격 +' + S.pending + '</span> · 막을 카드가 없어요. <b>' + S.pending + '장</b>을 받아야 합니다.';
     } else if (!playable.length) {
       el.take.hidden = false;
       el.take.textContent = '1장 받기';
@@ -551,7 +677,78 @@
       el.status.innerHTML = '낼 카드를 고르세요 · 덱을 누르면 <b>1장</b> 받고 턴을 넘깁니다.';
     }
     el.shout.disabled = !(me.hand.length > 0 && me.hand.length <= DECLARE_ALLOWED_AT);
-    el.shout.textContent = me.hand.length === DECLARE_ALLOWED_AT ? '🃏 원카드! (미리)' : '🃏 원카드!';
+    el.shout.textContent = me.hand.length === DECLARE_ALLOWED_AT ? '원카드! (미리)' : '원카드!';
+  }
+
+  /* ══════════════ 연습 힌트 ══════════════ */
+  function computeHint() {
+    if (!S) return null;
+    if (S.status === 'awaitDeclare') {
+      return { html: '손에 <b>1장</b>이 남았습니다. <b>원카드!</b>를 외치세요. 외치지 않으면 2장을 받습니다.' };
+    }
+    if (S.status !== 'playing') return null;
+
+    if (S.turn !== 0) {
+      var cur = S.players[S.turn];
+      return { html: '<b>' + cur.name + '</b> 차례를 기다리는 중' + (S.pending > 0 ? ' · 공격 <b>' + S.pending + '장</b>이 쌓여 있어요' : '') };
+    }
+
+    var me = S.players[0];
+    var plays = me.hand.filter(isPlayable);
+    var next = neighbor(0, true);
+    var nextN = next.hand.length;
+
+    if (S.pending > 0) {
+      var defs = plays.filter(function (c) { return attackValue(c) > 0; });
+      if (defs.length) {
+        var best = defs.slice().sort(function (a, b) { return attackValue(a) - attackValue(b); })[0];
+        return {
+          cardId: best.id,
+          html: '<b>' + CG.cardName(best) + '</b>로 막으세요 → ' + next.name + '에게 <b>' + (S.pending + attackValue(best)) + '장</b>이 넘어갑니다.'
+        };
+      }
+      return { html: '막을 공격 카드가 없습니다. <b>' + S.pending + '장 받기</b>가 최선이에요.' };
+    }
+
+    if (!plays.length) return { html: '낼 카드가 없습니다. 덱에서 <b>1장</b> 받고 턴을 넘기세요.' };
+
+    var attacks = plays.filter(function (c) { return attackValue(c) > 0; });
+    var js = plays.filter(function (c) { return c.rank === 'J'; });
+    var sevens = plays.filter(function (c) { return c.rank === '7'; });
+
+    if (nextN <= 2 && js.length) {
+      return { cardId: js[0].id, html: '<b>' + next.name + '</b>가 ' + nextN + '장! <b>J</b>로 점프해 승리를 막으세요.' };
+    }
+    if (nextN <= 3 && attacks.length) {
+      var big = attacks.slice().sort(function (a, b) { return attackValue(b) - attackValue(a); })[0];
+      return { cardId: big.id, html: '<b>' + next.name + '</b>가 ' + nextN + '장이라 위험해요. <b>' + CG.cardName(big) + '</b>로 공격하세요 (+' + attackValue(big) + ').' };
+    }
+    if (sevens.length) {
+      var suit = majoritySuit(0);
+      return { cardId: sevens[0].id, html: '<b>7</b>을 내고 <b>' + CG.SUITS[suit].sym + ' ' + CG.SUITS[suit].name + '</b>를 지정하면 가장 많은 무늬로 몰 수 있어요.' };
+    }
+
+    var safe = plays.filter(function (c) { return attackValue(c) === 0 && !needsSuit(c); });
+    var pool = safe.length ? safe : plays;
+    var pick = pool.slice().sort(function (a, b) { return suitCount(0, a.suit) - suitCount(0, b.suit); })[0];
+    var leavesOne = me.hand.length === 2 && pick;
+    return {
+      cardId: pick.id,
+      html: leavesOne
+        ? '<b>' + CG.cardName(pick) + '</b>를 내면 1장이 남습니다. 누르기 전에 <b>원카드!</b>를 먼저 외치세요.'
+        : '<b>' + CG.cardName(pick) + '</b>를 내면 무늬를 유지하기 좋아요. 공격 카드는 아껴 두세요.'
+    };
+  }
+
+  function renderHint() {
+    if (!S) return;
+    var show = hintOn;
+    el.hint.hidden = !show;
+    el.hintBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    if (!show) return;
+    var h = computeHint();
+    if (!h) { el.hint.hidden = true; return; }
+    el.hintText.innerHTML = h.html;
   }
 
   function updateStats() {
@@ -565,14 +762,34 @@
     if (S.status !== 'over' || !S.result) return;
 
     var win = S.result.outcome === 'win';
+    var d = CG.store.read().onecard;
+    var rows = '';
+    var med = ['1', '2', '3', '4'];
+    S.result.rank.forEach(function (r, idx) {
+      var p = r.p;
+      rows += '<div class="ro-rank-row' + (r.i === 0 ? ' me' : '') + (p.out ? ' out' : '') + '">' +
+        '<span class="n">' + med[idx] + '</span>' +
+        '<span>' + (r.i === 0 ? '나' : p.name) + (p.out ? ' (파산)' : '') + '</span>' +
+        '<span class="v">' + p.hand.length + '장</span></div>';
+    });
+
+    var recLine = '';
+    S.players.forEach(function (p, i) {
+      if (i === 0 || !p.char) return;
+      var r = d.records[p.char.id];
+      if (!r) return;
+      recLine += (recLine ? ' · ' : '') + 'vs ' + p.name + ' ' + r.w + '승 ' + r.l + '패';
+    });
+
     var wrap = document.createElement('div');
     wrap.className = 'result-overlay ' + (win ? 'win' : 'lose');
     wrap.innerHTML =
-      '<div class="ro-emoji">' + (win ? '🏆' : '💥') + '</div>' +
       '<div class="ro-title">' + (win ? '승리!' : '패배') + '</div>' +
-      '<div class="ro-sub">' + (S.result.sub || '') + '</div>' +
-      '<div class="rule-actions" style="width:100%;max-width:300px;margin-top:4px">' +
-      '<button class="btn btn-gold" data-act="again">한 판 더</button>' +
+      '<div class="ro-sub">' + CG.esc(S.result.sub || '') + '</div>' +
+      '<div class="ro-rank">' + rows + '</div>' +
+      (recLine ? '<div class="ro-sub" style="font-size:11px">' + recLine + '</div>' : '') +
+      '<div class="rule-actions" style="width:100%;max-width:300px;margin-top:2px">' +
+      '<button class="btn btn-gold" data-act="again">바로 재도전</button>' +
       '<button class="btn" data-act="lobby">로비로</button>' +
       '</div>';
     el.felt.appendChild(wrap);
@@ -580,6 +797,65 @@
     wrap.querySelector('[data-act="lobby"]').addEventListener('click', function () {
       var b = document.querySelector('.tab[data-view="lobby"]');
       if (b) b.click();
+    });
+  }
+
+  /* ══════════════ 상대 선택 모달 ══════════════ */
+  function openRoster() {
+    var need = playerCount - 1;
+    var sel = rosterFor(playerCount);
+
+    function build() {
+      var html = '<p class="roster-tip">이번 판에 함께 앉을 가상 플레이어를 고르세요. <b>' + need + '명</b>이 참가합니다.</p><div class="roster-list">';
+      CG.CHARACTERS.forEach(function (c) {
+        var on = sel.indexOf(c.id) >= 0;
+        html += '<button class="roster-item' + (on ? ' is-on' : '') + '" data-c="' + c.id + '">' +
+          CG.avatarHTML(c) +
+          '<span class="ri-body"><b>' + c.name + '</b><em>' + c.tag + ' · ' + c.blurb + '</em></span>' +
+          '<span class="ri-check">' + (on ? '선택' : '') + '</span></button>';
+      });
+      html += '</div><div class="rule-actions"><button class="btn btn-gold" id="rosterApply">이 상대로 시작</button>' +
+        '<button class="btn" id="rosterClose">닫기</button></div>';
+      return html;
+    }
+
+    CG.openModal({
+      title: 'AI 상대 선택',
+      body: build(),
+      onOpen: function (root) {
+        function wire() {
+          root.innerHTML = build();
+          var items = root.querySelectorAll('.roster-item');
+          for (var i = 0; i < items.length; i++) {
+            items[i].addEventListener('click', function () {
+              var id = this.getAttribute('data-c');
+              var at = sel.indexOf(id);
+              if (at >= 0) {
+                if (sel.length > 1) sel.splice(at, 1);
+              } else {
+                sel.push(id);
+                while (sel.length > need) sel.shift();
+              }
+              wire();
+            });
+          }
+          root.querySelector('#rosterApply').addEventListener('click', function () {
+            while (sel.length < need) {
+              var cand = null;
+              for (var k = 0; k < CG.CHARACTERS.length; k++) {
+                if (sel.indexOf(CG.CHARACTERS[k].id) < 0) { cand = CG.CHARACTERS[k].id; break; }
+              }
+              if (!cand) break;
+              sel.push(cand);
+            }
+            rosterIds = sel.slice();
+            CG.closeModal();
+            newGame(playerCount);
+          });
+          root.querySelector('#rosterClose').addEventListener('click', CG.closeModal);
+        }
+        wire();
+      }
     });
   }
 
@@ -591,6 +867,11 @@
   el.take.addEventListener('click', takeCards);
   el.shout.addEventListener('click', declareShout);
   el.newBtn.addEventListener('click', function () { newGame(playerCount); });
+  if (el.rosterBtn) el.rosterBtn.addEventListener('click', openRoster);
+  el.hintBtn.addEventListener('click', function () {
+    hintOn = !hintOn;
+    renderHint();
+  });
 
   el.players.addEventListener('click', function (e) {
     var btn = e.target.closest('.seg-btn');
@@ -598,32 +879,46 @@
     var n = parseInt(btn.getAttribute('data-n'), 10);
     if (n === playerCount && S && S.status !== 'over') return;
     playerCount = n;
-    syncPlayerSeg();
+    syncSeg();
     newGame(n);
   });
 
-  function syncPlayerSeg() {
-    var btns = el.players.querySelectorAll('.seg-btn');
-    for (var i = 0; i < btns.length; i++) {
-      btns[i].classList.toggle('is-active', parseInt(btns[i].getAttribute('data-n'), 10) === playerCount);
+  el.diff.addEventListener('click', function (e) {
+    var btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    var d = btn.getAttribute('data-d');
+    if (!LEVEL[d]) return;
+    level = d;
+    syncSeg();
+    render();
+  });
+
+  function syncSeg() {
+    var pb = el.players.querySelectorAll('.seg-btn');
+    for (var i = 0; i < pb.length; i++) {
+      pb[i].classList.toggle('is-active', parseInt(pb[i].getAttribute('data-n'), 10) === playerCount);
+    }
+    var db = el.diff.querySelectorAll('.seg-btn');
+    for (var j = 0; j < db.length; j++) {
+      db[j].classList.toggle('is-active', db[j].getAttribute('data-d') === level);
     }
   }
 
   var resizeTimer = null;
   window.addEventListener('resize', function () {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () { CG.fitHand(el.hand); }, 120);
+    resizeTimer = setTimeout(function () { if (S) CG.fitHand(el.hand); }, 120);
   });
 
   /* ══════════════ 공개 API ══════════════ */
   window.OneCard = {
     onShow: function () {
-      if (!S) { syncPlayerSeg(); newGame(playerCount); }
+      if (!S) { syncSeg(); newGame(playerCount); }
       else { render(); CG.fitHand(el.hand); }
     },
     reset: function () { newGame(playerCount); },
     restartStats: function () { updateStats(); }
   };
 
-  syncPlayerSeg();
+  syncSeg();
 })();
