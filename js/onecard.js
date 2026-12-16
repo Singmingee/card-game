@@ -536,7 +536,7 @@
     S.players.forEach(function (p, i) {
       if (i === 0 || !p.char) return;
       var r = stats.records[p.char.id] || (stats.records[p.char.id] = { w: 0, l: 0 });
-      if (i === winnerIdx) r.l += 1; else r.w += 1;
+      if (outcome === 'win') r.w += 1; else r.l += 1;
     });
 
     CG.store.write();
@@ -733,15 +733,25 @@
     }
 
     var safe = plays.filter(function (c) { return attackValue(c) === 0 && !needsSuit(c); });
-    var pool = safe.length ? safe : plays;
-    var pick = pool.slice().sort(function (a, b) { return suitCount(0, a.suit) - suitCount(0, b.suit); })[0];
+    var plain = plays.filter(function (c) { return !needsSuit(c); });
+    var pool = safe.length ? safe : (plain.length ? plain : plays);
+    var pick = pool.slice().sort(function (a, b) {
+      var av = attackValue(a), bv = attackValue(b);
+      if (av !== bv) return av - bv;
+      return suitCount(0, a.suit) - suitCount(0, b.suit);
+    })[0];
     var leavesOne = me.hand.length === 2 && pick;
-    return {
-      cardId: pick.id,
-      html: leavesOne
-        ? '추천 카드는 <b>' + CG.cardName(pick) + '</b> — 내면 1장이 남습니다. 누르기 전에 <b>원카드!</b>를 먼저 외치세요.'
-        : '추천 카드는 <b>' + CG.cardName(pick) + '</b> — 무늬를 유지하기 좋아요. 공격 카드는 아껴 두세요.'
-    };
+    var msg;
+    if (leavesOne) {
+      msg = '추천 카드는 <b>' + CG.cardName(pick) + '</b> — 내면 1장이 남습니다. 누르기 전에 <b>원카드!</b>를 먼저 외치세요.';
+    } else if (attackValue(pick) > 0) {
+      msg = '추천 카드는 <b>' + CG.cardName(pick) + '</b> (+' + attackValue(pick) + ' 공격) — 지금 낼 수 있는 카드 중 부담이 가장 적어요.';
+    } else if (needsSuit(pick)) {
+      msg = '추천 카드는 <b>' + CG.cardName(pick) + '</b> — 무늬를 바꿔 흐름을 가져올 수 있어요.';
+    } else {
+      msg = '추천 카드는 <b>' + CG.cardName(pick) + '</b> — 무늬를 유지하기 좋아요. 공격 카드는 아껴 두세요.';
+    }
+    return { cardId: pick.id, html: msg };
   }
 
   function renderHint() {

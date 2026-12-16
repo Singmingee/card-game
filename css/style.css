@@ -874,10 +874,15 @@ main{ display: flex; width: 100%; }
 }
 
 /* 원카드 결말 오버레이 */
+.felt > .result-overlay{
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
 .result-overlay{
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: center;
