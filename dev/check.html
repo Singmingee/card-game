@@ -49,7 +49,9 @@
   window.__check = function () {
     var doc = frame.contentDocument;
     var win = frame.contentWindow;
-    var sels = SELECTORS[view] || SELECTORS.lobby;
+    var sels = (SELECTORS[view] || SELECTORS.lobby).map(function (sel) {
+      return sel.charAt(0) === '.' || sel.charAt(0) === '#' ? '.view.is-active ' + sel : sel;
+    });
     var items = [];
     sels.forEach(function (sel) {
       var el = doc.querySelector(sel);
@@ -71,9 +73,12 @@
       ['#ocFelt', '.oc-console'], ['.bj-felt', '.bj-console'],
       ['#ocHand', '.oc-console'], ['#bjHands', '.bj-console'],
       ['.bar', '.lr-stage'], ['.bar', '.bm-board'], ['.bar', '.mf-chat-wrap'],
-      ['.lr-players', '.lr-stage'], ['.bm-players', '.bm-board'], ['.bf-players', '.bm-console'],
-      ['.bm-board', '.bm-console'], ['.mf-players', '.mf-chat-wrap']
-    ];
+      ['.lr-head', '.lr-players'], ['.lr-players', '.lr-stage'],
+      ['.bm-players', '.bm-board'], ['.bm-board', '.bm-console'],
+      ['.mf-sky', '.mf-players'], ['.mf-players', '.mf-chat-wrap'], ['.mf-players', '.mf-night']
+    ].map(function (p) {
+      return ['.view.is-active ' + p[0], '.view.is-active ' + p[1]];
+    });
     var overlaps = [];
     pairs.forEach(function (p) {
       var a = doc.querySelector(p[0]), b = doc.querySelector(p[1]);
