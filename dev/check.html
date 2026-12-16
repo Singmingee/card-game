@@ -23,7 +23,7 @@
   var frame = document.getElementById('frame');
   frame.width = W;
   frame.height = H;
-  frame.src = '../index.html#' + view;
+  frame.src = '../index.html?cb=' + Date.now() + '#' + view;
   document.getElementById('hud').textContent = W + '×' + H + ' · ' + view;
 
   function rect(el) {
