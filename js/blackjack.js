@@ -574,6 +574,7 @@
     if (!state.dealer.length) {
       el.dealerScore.textContent = '–';
       el.dealerScore.className = 'score-tag';
+      for (var k = 0; k < 2; k++) el.dealerCards.appendChild(CG.cardEl(null, { back: true, cls: 'is-ghost' }));
       return;
     }
     state.dealer.forEach(function (c, i) {
@@ -651,7 +652,14 @@
     if (!mySeat || !mySeat.hands.length) {
       var ph = document.createElement('div');
       ph.className = 'bj-hand';
-      ph.innerHTML = '<div class="bj-hand-cards"></div><span class="score-tag">–</span>';
+      var ghost = document.createElement('div');
+      ghost.className = 'bj-hand-cards';
+      for (var g = 0; g < 2; g++) ghost.appendChild(CG.cardEl(null, { back: true, cls: 'is-ghost' }));
+      ph.appendChild(ghost);
+      var gt = document.createElement('span');
+      gt.className = 'score-tag';
+      gt.textContent = '–';
+      ph.appendChild(gt);
       el.hands.appendChild(ph);
       return;
     }
@@ -770,7 +778,7 @@
     el.hint.hidden = false;
     el.hintText.innerHTML = '정석: <b>' + label + '</b> · 내 ' + v.total +
       (v.soft ? ' (소프트)' : '') + ' vs 딜러 ' + (up === 11 ? 'A' : up) +
-      '<br>' + whyFor(action, v, up);
+      '<br>· ' + whyFor(action, v, up);
   }
 
   /* ══════════════ 이벤트 ══════════════ */
