@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#07120f" />
+<meta name="description" content="원카드와 블랙잭을 한 사이트에서 즐기는 카드 라운지" />
+<title>카드 라운지 — 원카드 · 블랙잭</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b2a22'/%3E%3Ctext x='32' y='45' font-size='38' text-anchor='middle' fill='%23e6c47a'%3E%E2%99%A0%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <button class="brand" data-view="lobby" aria-label="로비로 이동">
+      <span class="brand-mark">♠</span>
+      <span class="brand-name">카드 라운지</span>
+    </button>
+    <nav class="tabs" id="tabs" aria-label="게임 선택">
+      <button class="tab" data-view="lobby">로비</button>
+      <button class="tab" data-view="onecard">🃏 원카드</button>
+      <button class="tab" data-view="blackjack">🎰 블랙잭</button>
+    </nav>
+    <button class="ghost-btn help-btn" id="helpBtn" aria-label="게임 규칙">? 규칙</button>
+  </header>
+
+  <main>
+    <!-- ══════════════ 로비 ══════════════ -->
+    <section class="view view-lobby is-active" id="view-lobby">
+      <div class="lobby-inner">
+        <div class="lobby-hero">
+          <span class="eyebrow">CARD LOUNGE · 딜러 없이 즐기는 두 가지 게임</span>
+          <h1>원카드와 블랙잭,<br /><em>한 테이블</em>에서.</h1>
+          <p class="lede">AI 상대와 겨루는 한국식 원카드, 그리고 칩을 걸고 즐기는 클래식 블랙잭. 위쪽 탭으로 언제든 오갈 수 있어요.</p>
+        </div>
+
+        <div class="game-picker">
+          <button class="game-card gc-onecard" data-view="onecard">
+            <span class="gc-glow"></span>
+            <span class="gc-top">
+              <span class="gc-emoji">🃏</span>
+              <span class="gc-badge">2~4인 · AI</span>
+            </span>
+            <span class="gc-body">
+              <span class="gc-title">원카드</span>
+              <span class="gc-desc">공격 카드 누적, 점프·반전·무늬 선택.<br />7장으로 시작해 0장을 만들면 승리.</span>
+            </span>
+            <span class="gc-foot">
+              <span class="gc-stat" id="lobbyOnecardStat">전적 0승 0패</span>
+              <span class="gc-cta">플레이 →</span>
+            </span>
+          </button>
+
+          <button class="game-card gc-blackjack" data-view="blackjack">
+            <span class="gc-glow"></span>
+            <span class="gc-top">
+              <span class="gc-emoji">🎰</span>
+              <span class="gc-badge">칩 베팅</span>
+            </span>
+            <span class="gc-body">
+              <span class="gc-title">블랙잭</span>
+              <span class="gc-desc">히트 · 스탠드 · 더블 · 스플릿.<br />21에 가까운 쪽이 이깁니다.</span>
+            </span>
+            <span class="gc-foot">
+              <span class="gc-stat" id="lobbyBlackjackStat">보유 칩 1,000</span>
+              <span class="gc-cta">플레이 →</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="lobby-foot">
+          <span>기록과 칩은 이 브라우저에만 저장됩니다</span>
+          <span class="foot-sep">·</span>
+          <span>iPhone · PC 모두 지원</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════ 원카드 ══════════════ -->
+    <section class="view view-onecard" id="view-onecard">
+      <div class="shell">
+        <div class="bar">
+          <div class="seg" id="ocPlayers" role="group" aria-label="플레이어 수">
+            <button class="seg-btn" data-n="2">2인</button>
+            <button class="seg-btn" data-n="3">3인</button>
+            <button class="seg-btn" data-n="4">4인</button>
+          </div>
+          <div class="bar-right">
+            <span class="stat-pill" id="ocStats">0승 0패</span>
+            <button class="ghost-btn" id="ocNew">새 게임</button>
+          </div>
+        </div>
+
+        <div class="felt" id="ocFelt">
+          <div class="oc-opponents" id="ocOpponents"></div>
+
+          <div class="oc-center">
+            <div class="oc-pile">
+              <button class="deck" id="ocDeck" aria-label="덱에서 한 장 받기">
+                <span class="deck-face"></span>
+                <span class="deck-count" id="ocDeckCount">47</span>
+              </button>
+              <div class="discard-slot">
+                <div class="discard" id="ocDiscard"></div>
+                <div class="suit-hint" id="ocSuitHint" hidden></div>
+              </div>
+            </div>
+            <div class="oc-badges">
+              <div class="badge badge-attack" id="ocAttack" hidden>공격 <b>+0</b></div>
+              <div class="badge badge-dir" id="ocDir">↻ 시계방향</div>
+            </div>
+          </div>
+
+          <div class="oc-me" id="ocMe">
+            <div class="me-head">
+              <span class="me-name">나</span>
+              <span class="me-count" id="ocMyCount">7장</span>
+            </div>
+            <div class="hand" id="ocHand"></div>
+          </div>
+        </div>
+
+        <div class="oc-console">
+          <div class="oc-status" id="ocStatus">카드를 한 장 선택하세요</div>
+          <div class="oc-actions">
+            <button class="btn btn-ghost" id="ocTake" hidden>받기</button>
+            <button class="btn btn-shout" id="ocShout" disabled>🃏 원카드!</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════ 블랙잭 ══════════════ -->
+    <section class="view view-blackjack" id="view-blackjack">
+      <div class="shell bj-shell">
+        <div class="bar">
+          <div class="chips-box">
+            <span class="chips-label">보유 칩</span>
+            <span class="chips-value" id="bjChips">1,000</span>
+          </div>
+          <div class="bar-right">
+            <span class="stat-pill" id="bjStats">0승 0패</span>
+            <button class="ghost-btn" id="bjReset">기록 초기화</button>
+          </div>
+        </div>
+
+        <div class="felt bj-felt">
+          <div class="bj-side">
+            <div class="side-head">
+              <span class="side-name">딜러</span>
+              <span class="score-tag" id="bjDealerScore">–</span>
+            </div>
+            <div class="bj-cards" id="bjDealerCards"></div>
+          </div>
+
+          <div class="bj-center">
+            <div class="bj-message" id="bjMessage">베팅을 선택하고 딜을 누르세요</div>
+          </div>
+
+          <div class="bj-player-side">
+            <div class="bj-hands" id="bjHands"></div>
+            <div class="side-head me-head-bj">
+              <span class="side-name">나</span>
+              <span class="bet-tag" id="bjBetTag" hidden></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bj-console">
+          <div class="bet-row" id="betRow">
+            <button class="chip" data-chip="10"><span>10</span></button>
+            <button class="chip" data-chip="50"><span>50</span></button>
+            <button class="chip" data-chip="100"><span>100</span></button>
+            <button class="chip" data-chip="500"><span>500</span></button>
+            <button class="chip chip-allin" id="bjAllIn">올인</button>
+            <button class="chip chip-clear" id="bjClearBet">지우기</button>
+          </div>
+
+          <div class="bet-summary">
+            <div class="bet-amount">
+              <span class="bet-label">베팅</span>
+              <b id="bjBet">0</b>
+            </div>
+            <button class="btn btn-gold" id="bjDeal">딜</button>
+          </div>
+
+          <div class="action-row" id="bjActions" hidden>
+            <button class="btn" id="bjHit">히트</button>
+            <button class="btn" id="bjStand">스탠드</button>
+            <button class="btn" id="bjDouble">더블</button>
+            <button class="btn" id="bjSplit">스플릿</button>
+          </div>
+
+          <div class="recharge" id="bjRecharge" hidden>
+            <p>칩이 부족해요. 무료로 충전할 수 있어요.</p>
+            <button class="btn btn-gold" id="bjRechargeBtn">무료 충전 +1,000</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal-root" id="modalRoot" hidden>
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <h2 id="modalTitle">규칙</h2>
+      <button class="modal-close" id="modalClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="toast-root" id="toastRoot"></div>
+
+<script src="js/core.js"></script>
+<script src="js/onecard.js"></script>
+<script src="js/blackjack.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
