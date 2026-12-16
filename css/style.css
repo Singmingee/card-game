@@ -555,7 +555,7 @@ main{ display: flex; width: 100%; }
 .opp-style{ font-size: 8.5px; color: var(--muted-2); font-weight: 600; }
 .opp-bubble{
   position: absolute;
-  bottom: calc(100% + 6px);
+  top: -27px;
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 9px;
@@ -1426,7 +1426,7 @@ main{ display: flex; width: 100%; }
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 20px 2px 2px;
+  padding: 30px 2px 2px;
   min-height: 0;
 }
 .bj-table::-webkit-scrollbar{ display: none; }
@@ -1614,4 +1614,16 @@ main{ display: flex; width: 100%; }
   inset: 0;
   z-index: 20;
   border-radius: inherit;
+}
+
+
+/* 말풍선: 고정 오프셋으로 항상 박스 위에 */
+.oc-opponents .opp-bubble,
+.bj-seat .opp-bubble{
+  position: absolute !important;
+  top: -27px;
+  bottom: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
 }
