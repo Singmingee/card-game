@@ -736,8 +736,8 @@
         var t = seen[p.id];
         if (t == null) {
           if (!p.joinedAt) p.joinedAt = now;
-          else if (now - p.joinedAt > 40000) stale.push(p.id);
-        } else if (now - Number(t) > 120000) {
+          else if (now - p.joinedAt > 60000) stale.push(p.id);
+        } else if (now - Number(t) > 300000) {
           stale.push(p.id);
         }
       });
