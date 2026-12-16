@@ -2175,10 +2175,10 @@ main{ display: flex; width: 100%; }
 /* ── 블랙잭 결과 카드 ── */
 .bj-result-backdrop{
   position: fixed;
-  inset: 0;
+  inset: var(--topbar-h) 0 0 0;
   z-index: 55;
-  background: rgba(3,9,7,.5);
-  backdrop-filter: blur(2px);
+  background: rgba(3,9,7,.34);
+  backdrop-filter: blur(1px);
   animation: fadeIn .25s ease both;
 }
 .bj-result{
