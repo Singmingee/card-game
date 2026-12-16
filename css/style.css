@@ -1627,3 +1627,13 @@ main{ display: flex; width: 100%; }
   transform: translateX(-50%);
   z-index: 30;
 }
+
+/* 액션 버튼 폭 제한(데스크톱에서 과도하게 넓어지지 않도록) */
+.action-row{
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.hint-panel{
+  max-width: 100%;
+}
