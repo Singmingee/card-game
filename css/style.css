@@ -1607,3 +1607,11 @@ main{ display: flex; width: 100%; }
   .hint-panel{ padding: 7px 9px; }
   .hint-panel p{ font-size: 11px; }
 }
+
+/* 결과 오버레이: 펠트 전체를 덮도록(우선순위 고정) */
+.felt > .result-overlay{
+  position: absolute !important;
+  inset: 0;
+  z-index: 20;
+  border-radius: inherit;
+}
