@@ -181,13 +181,6 @@
       state.dealer.push(draw());
     }
 
-    if (/(^|[?&])testpair/.test(location.search)) {
-      state.seats[0].hands[0].cards = [
-        { id: 'tp1', suit: 'S', rank: '8' },
-        { id: 'tp2', suit: 'H', rank: '8' }
-      ];
-    }
-
     state.order = [];
     state.seats.forEach(function (s, si) {
       s.hands.forEach(function (h, hi) { state.order.push({ seat: si, hi: hi }); });
