@@ -735,6 +735,7 @@
 
   function renderControls() {
     var betting = state.phase === 'betting';
+    el.view.classList.toggle('is-playing', !betting);
     var chipsBtns = el.betRow.querySelectorAll('.chip');
     for (var i = 0; i < chipsBtns.length; i++) chipsBtns[i].disabled = !betting || state.chips <= 0;
     el.deal.disabled = !betting || state.chips < MIN_BET;

@@ -986,11 +986,16 @@ main{ display: flex; width: 100%; }
 .bj-hand .card .corner i{ font-size: calc(var(--card-w) * .78 * .21); }
 .bj-hand .card .pip{ font-size: calc(var(--card-w) * .78 * .48); }
 
+.bj-felt > .bj-side,
+.bj-felt > .bj-table,
+.bj-felt > .bj-player-side{
+  flex: 0 0 auto;
+}
 .bj-center{
-  flex: 1 1 auto;
+  flex: 1 1 38px;
   display: grid;
   place-items: center;
-  min-height: 44px;
+  min-height: 38px;
 }
 .bj-message{
   font-size: 12.5px;
@@ -1098,11 +1103,10 @@ main{ display: flex; width: 100%; }
 .bet-summary .btn{ min-width: 96px; }
 
 .action-row{
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
   gap: 7px;
 }
-.action-row .btn{ padding: 12px 6px; font-size: 13px; }
+.action-row .btn{ flex: 1 1 0; padding: 12px 6px; font-size: 13px; }
 
 .recharge{
   display: flex;
@@ -1575,4 +1579,25 @@ main{ display: flex; width: 100%; }
   filter: saturate(.5) brightness(.9);
   box-shadow: none;
   animation: none;
+}
+
+
+/* 플레이 중 베팅 컨트롤 숨김 */
+.view-blackjack.is-playing .bet-row,
+.view-blackjack.is-playing .bet-summary{
+  display: none;
+}
+.view-blackjack.is-playing .bj-console{
+  gap: 6px;
+}
+
+/* 모바일: 바 라벨 숨겨 줄 수 줄이기 */
+@media (max-width: 759px){
+  .bar-label{ display: none; }
+  .bar-row{ gap: 6px; }
+  .seg-btn{ padding: 6px 9px; font-size: 12px; }
+  .bj-seat{ --card-w: 38px; min-width: 78px; }
+  .bj-table{ gap: 6px; }
+  .hint-panel{ padding: 7px 9px; }
+  .hint-panel p{ font-size: 11px; }
 }
