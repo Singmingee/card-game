@@ -46,6 +46,38 @@
     online: ['.topbar', '#onRoot', '.on-card', '.on-input']
   };
 
+
+  /* 모든 뷰 × 두 해상도 일괄 검사 */
+  window.__out = null;
+  window.__done = false;
+  window.__runAll = function () {
+    var views = ['lobby', 'onecard', 'blackjack', 'liar', 'bluemarble', 'mafia', 'online'];
+    var sizes = [[1024, 768], [810, 600], [768, 540]];
+    var out = [];
+    window.__out = out;
+    window.__done = false;
+    var si = 0, vi = 0;
+    function step() {
+      if (si >= sizes.length) { window.__done = true; return; }
+      if (vi >= views.length) {
+        si++; vi = 0;
+        setTimeout(step, 300);
+        return;
+      }
+      W = sizes[si][0]; H = sizes[si][1];
+      frame.width = W; frame.height = H;
+      view = views[vi];
+      try { frame.contentWindow.location.hash = view; } catch (e) {}
+      document.getElementById('hud').textContent = W + '×' + H + ' · ' + view;
+      setTimeout(function () {
+        try { out.push(window.__check()); } catch (e) { out.push({ view: view, error: String(e) }); }
+        vi++;
+        setTimeout(step, 200);
+      }, 800);
+    }
+    step();
+  };
+
   window.__check = function () {
     var doc = frame.contentDocument;
     var win = frame.contentWindow;
