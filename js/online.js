@@ -1,4 +1,4 @@
-/* 온라인 친구 대전 — PeerJS(WebRTC) + 방장 권위(Host-authoritative) 게임 엔진
+/* 온라인 친구 대전 — Firebase RTDB 릴레이 + 방장 권위(Host-authoritative) 게임 엔진
    · 방 만들기/들어가기, 초대 링크, 대기실
    · 원카드 2~8인(5명 이상 2덱), 블랙잭 2~8인 턴제
 */
@@ -7,21 +7,6 @@
   var CG = window.CG;
   var root = document.getElementById('onRoot');
   if (!root) return;
-
-  var ICE = {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:global.stun.twilio.com:3478' },
-      // 릴레이(TURN) — 회사·학교·모바일망처럼 P2P 직접 연결이 막히는 환경 대비
-      {
-        urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443'],
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-      }
-    ],
-    iceCandidatePoolSize: 4
-  };
 
   var net = {
     mode: 'idle',        // idle | host | guest
@@ -91,20 +76,27 @@
     for (var i = 0; i < net.players.length; i++) if (net.players[i].id === id) return i;
     return -1;
   }
+  /* ══════════════ 전송 계층: Firebase RTDB 릴레이 ══════════════
+     호스트가 /relay/{code}/out/{플레이어} 로 상태를 밀고,
+     플레이어는 /relay/{code}/in/{자기id} 로 행동을 올린다.
+     P2P(NAT/방화벽) 없이 어디서든 연결된다. */
+  var outSeq = 0;
+  function msgKey() {
+    return ('0000000000000' + Date.now()).slice(-13) + '-' + ('000' + (++outSeq)).slice(-3);
+  }
+  function relayPath(suffix) { return '/relay/' + net.code + (suffix || ''); }
+
   function sendTo(gid, msg) {
-    var st = hostPeers[gid];
-    if (st && st.ch && st.ch.readyState === 'open') {
-      try { st.ch.send(JSON.stringify(msg)); } catch (e) {}
-    }
+    if (!window.FB || !net.code || !gid) return;
+    window.FB.put(relayPath('/out/' + gid + '/' + msgKey()), msg).catch(function () {});
   }
   function broadcast(msg) {
     net.players.forEach(function (p, i) { if (i > 0) sendTo(p.id, msg); });
   }
   function send(msg) {
     if (net.mode === 'host') { if (msg && msg.t === 'act') handleAct(0, msg); return; }
-    if (guestLink && guestLink.ch && guestLink.ch.readyState === 'open') {
-      try { guestLink.ch.send(JSON.stringify(msg)); } catch (e) {}
-    }
+    if (!window.FB || !net.code || !net.myId) return;
+    window.FB.put(relayPath('/in/' + net.myId + '/' + msgKey()), msg).catch(function () {});
   }
 
   function myNameSafe() {
@@ -130,8 +122,6 @@
     if (t === 'peer-unavailable') return '그 코드의 방을 찾을 수 없어요. 코드를 다시 확인하거나 방장이 방을 닫았는지 확인해 주세요.';
     if (t === 'network' || t === 'server-error') return '시그널링 서버에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
     if (t === 'unavailable-id') return '방 코드가 이미 사용 중이에요. 다시 시도해 주세요.';
-    if (t === 'browser-incompatible') return '이 브라우저에서는 WebRTC를 사용할 수 없어요.';
-    if (t === 'webrtc') return 'WebRTC 연결이 끊겼어요. 방화벽이나 네트워크 환경에서 P2P가 막혀 있을 수 있어요.';
     return '연결 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
   }
   function failModal(title, body) {
@@ -139,7 +129,7 @@
       title: title,
       body: '<p style="line-height:1.7;color:#d3e0d8">' + esc(body) + '</p>' +
         '<div class="rule-note">같은 방 코드를 다시 확인하고, 두 기기가 모두 인터넷에 연결되어 있는지 확인해 주세요. ' +
-        '회사·학교 네트워크는 P2P 연결을 막는 경우가 있어요.</div>' +
+        '게임 상태는 서버(Firebase)를 거쳐 오가므로 별도의 네트워크 설정은 필요 없어요.</div>' +
         '<div class="rule-actions"><button class="btn" id="onFailOk">확인</button></div>',
       onOpen: function (r) {
         var b = r.querySelector('#onFailOk');
@@ -694,94 +684,92 @@
     if (window.FB && net.code) window.FB.removeRoom(net.code);
   }
 
-  /* ══════════════ 방장: 방 생성 (Firebase 시그널링) ══════════════ */
-  function signalPath(suffix) { return '/signals/' + net.code + (suffix || ''); }
-
+  /* ══════════════ 방장: 방 생성 (Firebase RTDB) ══════════════ */
   function hostCreate() {
     net.myName = (net.myName || '').trim().slice(0, 10);
     if (!net.myName) { CG.toast('닉네임을 먼저 입력해 주세요', 'warn'); return; }
     if (!window.FB) { failModal('서버에 연결할 수 없어요', 'Firebase 연결을 사용할 수 없습니다. 인터넷 연결을 확인해 주세요.'); return; }
-    if (!window.RTCPeerConnection) { failModal('온라인을 사용할 수 없어요', '이 브라우저에서는 WebRTC를 사용할 수 없습니다.'); return; }
 
     net.mode = 'host';
     net.code = makeCode();
-    net.myId = net.code;
+    net.myId = 'host';
     net.players = [{ id: 'host', name: net.myName, host: true, chips: 1000 }];
     net.myIndex = 0;
     net.status = 'room';
     net.state = null;
     net.hand = [];
+    net.priv = null;
     hostPeers = {};
     G = null;
     ev('host room ' + net.code);
 
-    window.FB.del(signalPath()).catch(function () {});
+    window.FB.del(relayPath()).catch(function () {});
+    window.FB.put(relayPath('/room'), {
+      code: net.code, hostName: net.myName, game: net.game, max: net.max, createdAt: Date.now()
+    }).catch(function () {});
     startPublish();
     if (signalPoll) clearInterval(signalPoll);
-    signalPoll = setInterval(hostSignalPoll, 900);
+    signalPoll = setInterval(hostRelayPoll, 550);
     render();
   }
 
-  function hostSignalPoll() {
+  /* 방장: 손님 행동 수거 + 접속 유지 확인 */
+  function hostRelayPoll() {
     if (net.mode !== 'host' || !net.code) return;
-    window.FB.get(signalPath()).then(function (all) {
-      if (!all) return;
-      Object.keys(all).forEach(function (gid) {
-        var e = all[gid];
-        if (!e || !e.offer) return;
-        if (hostPeers[gid] && hostPeers[gid].answered) return;
-        if (e.ts && Date.now() - e.ts > 180000) return;
-        hostAcceptGuest(gid, e);
+    window.FB.get(relayPath()).then(function (node) {
+      if (!node) return;
+      var inbox = node['in'] || {};
+      Object.keys(inbox).forEach(function (gid) {
+        var msgs = inbox[gid] || {};
+        var keys = Object.keys(msgs).sort();
+        window.FB.del(relayPath('/in/' + gid)).catch(function () {});
+        keys.forEach(function (k) {
+          if (msgs[k]) onGuestData(gid, msgs[k]);
+        });
       });
+      var seen = node.seen || {};
+      var now = Date.now();
+      var stale = [];
+      net.players.forEach(function (p) {
+        if (p.id === 'host') return;
+        var t = seen[p.id];
+        if (t == null) {
+          if (!p.joinedAt) p.joinedAt = now;
+          else if (now - p.joinedAt > 12000) stale.push(p.id);
+        } else if (now - Number(t) > 22000) {
+          stale.push(p.id);
+        }
+      });
+      stale.forEach(dropGuest);
     }).catch(function () {});
   }
 
-  function hostAcceptGuest(gid, e) {
-    var st = hostPeers[gid];
-    if (st && st.answered) return;
-    if (!st) {
-      st = { pc: new RTCPeerConnection(ICE), cands: [], seen: 0, ch: null, answered: false, gid: gid };
-      hostPeers[gid] = st;
-      st.pc.onicecandidate = function (evt) {
-        if (!evt.candidate) return;
-        st.cands.push(evt.candidate.toJSON());
-        if (st.candTimer) return;
-        st.candTimer = setTimeout(function () {
-          st.candTimer = null;
-          window.FB.patch(signalPath('/' + gid), { hostCand: st.cands }).catch(function () {});
-        }, 250);
-      };
-      st.pc.ondatachannel = function (evt) { bindHostChannel(gid, evt.channel); };
-      st.pc.onconnectionstatechange = function () {
-        if (st.pc.connectionState === 'failed' || st.pc.connectionState === 'closed') {
-          dropGuest(gid);
-        }
-      };
-    }
-    st.pc.setRemoteDescription(new RTCSessionDescription(e.offer)).then(function () {
-      return st.pc.createAnswer();
-    }).then(function (ans) {
-      return st.pc.setLocalDescription(ans);
-    }).then(function () {
-      st.answered = true;
-      ev('host answer ' + gid);
-      return window.FB.patch(signalPath('/' + gid), {
-        answer: { type: 'answer', sdp: st.pc.localDescription.sdp },
-        answeredAt: Date.now()
-      });
-    }).catch(function () { ev('host answer fail ' + gid); });
+  function broadcastRoom() {
+    var room = {
+      code: net.code,
+      game: net.game,
+      max: net.max,
+      players: net.players.map(function (p) {
+        return { id: p.id, name: p.name, host: !!p.host };
+      })
+    };
+    net.room = room;
+    broadcast({ t: 'room', room: room });
   }
 
-  function bindHostChannel(gid, ch) {
-    var st = hostPeers[gid] || (hostPeers[gid] = { cands: [], seen: 0 });
-    st.ch = ch;
-    ch.onopen = function () { ev('host channel open ' + gid); };
-    ch.onmessage = function (m) {
-      var msg = null;
-      try { msg = JSON.parse(m.data); } catch (e) { return; }
-      onGuestData(gid, msg);
-    };
-    ch.onclose = function () { dropGuest(gid); };
+  function endGameByLeave(name) {
+    if (net.mode !== 'host') return;
+    clearTimers();
+    if (GX) { GX.stop(); GX = null; }
+    G = null;
+    net.state = null;
+    net.hand = [];
+    net.priv = null;
+    net.status = 'room';
+    broadcast({ t: 'roomback', msg: (name || '친구') + '님이 나가서 판이 종료됐어요' });
+    broadcastRoom();
+    render();
+    CG.toast((name || '친구') + '님이 나가서 판이 종료됐어요', 'warn');
   }
 
   function dropGuest(gid) {
@@ -790,7 +778,9 @@
     if (pi <= 0) { render(); return; }
     var nm = net.players[pi] ? net.players[pi].name : '친구';
     net.players.splice(pi, 1);
-    window.FB.del(signalPath('/' + gid)).catch(function () {});
+    window.FB.del(relayPath('/in/' + gid)).catch(function () {});
+    window.FB.del(relayPath('/out/' + gid)).catch(function () {});
+    window.FB.del(relayPath('/seen/' + gid)).catch(function () {});
     if (net.status === 'room') { broadcastRoom(); render(); return; }
     endGameByLeave(nm);
   }
@@ -802,7 +792,7 @@
       if (idxOf(gid) >= 0) return;
       if (net.players.length >= net.max) { sendTo(gid, { t: 'kick', msg: '방이 가득 찼어요 (' + net.max + '명)' }); return; }
       if (net.status !== 'room') { sendTo(gid, { t: 'kick', msg: '이미 게임이 진행 중이에요. 끝난 뒤에 다시 들어와 주세요.' }); return; }
-      net.players.push({ id: gid, name: name, host: false, chips: 1000 });
+      net.players.push({ id: gid, name: name, host: false, chips: 1000, joinedAt: Date.now() });
       sendTo(gid, { t: 'welcome', code: net.code });
       broadcastRoom();
       render();
@@ -812,121 +802,95 @@
     if (pi > 0) handleAct(pi, msg);
   }
 
-  /* ══════════════ 손님: 방 입장 (Firebase 시그널링) ══════════════ */
+  /* ══════════════ 손님: 방 입장 (Firebase RTDB) ══════════════ */
   function guestJoin() {
     net.myName = (net.myName || '').trim().slice(0, 10);
     if (!net.myName) { CG.toast('닉네임을 먼저 입력해 주세요', 'warn'); return; }
     var code = parseCode(net.codeInput);
     if (!code) { CG.toast('방 코드 4자리를 입력해 주세요 (예: CG-7K2P)', 'warn'); return; }
     if (!window.FB) { failModal('서버에 연결할 수 없어요', 'Firebase 연결을 사용할 수 없습니다.'); return; }
-    if (!window.RTCPeerConnection) { failModal('온라인을 사용할 수 없어요', '이 브라우저에서는 WebRTC를 사용할 수 없습니다.'); return; }
 
     net.status = 'connecting';
     render();
 
     var gid = 'g' + Math.random().toString(36).slice(2, 10);
     net.myId = gid;
-    var pc = new RTCPeerConnection(ICE);
-    var ch = pc.createDataChannel('game', { ordered: true });
-    var st = { pc: pc, ch: ch, gid: gid, code: code, cands: [], seen: 0, open: false, answered: false };
-    guestLink = st;
-    var finished = false;
+    net.code = code;
+    guestLink = { gid: gid, code: code, open: false };
 
     var guard = setTimeout(function () {
-      if (st.open || finished) return;
-      finished = true;
-      cleanupGuest();
+      if (guestLink && guestLink.open) return;
       net.status = 'entry';
       render();
       failModal('방에 들어가지 못했어요',
         '방장이 응답하지 않아요. 방 코드를 확인하고, 방장이 대기실에 있는지 확인해 주세요.');
-    }, 45000);
+    }, 20000);
 
-    function cleanupGuest() {
-      clearTimeout(guard);
-      if (guestPoll) { clearInterval(guestPoll); guestPoll = null; }
-      try { pc.close(); } catch (e) {}
-      window.FB.del('/signals/' + code + '/' + gid).catch(function () {});
+    function startSeen() {
+      if (keepAlive) clearInterval(keepAlive);
+      keepAlive = setInterval(function () {
+        if (net.mode === 'guest' && net.code) {
+          window.FB.put('/relay/' + net.code + '/seen/' + gid, Date.now()).catch(function () {});
+        }
+      }, 5000);
     }
 
-    pc.onicecandidate = function (evt) {
-      if (!evt.candidate) return;
-      st.cands.push(evt.candidate.toJSON());
-      if (st.candTimer) return;
-      st.candTimer = setTimeout(function () {
-        st.candTimer = null;
-        window.FB.patch('/signals/' + code + '/' + gid, { guestCand: st.cands }).catch(function () {});
-      }, 250);
-    };
-
-    ch.onopen = function () {
-      if (finished) return;
-      st.open = true;
-      clearTimeout(guard);
+    window.FB.get('/relay/' + code + '/room').then(function (room) {
+      if (!room) {
+        clearTimeout(guard);
+        net.status = 'entry';
+        render();
+        failModal('방을 찾을 수 없어요',
+          '코드 ' + code + ' 방이 없어요. 방장이 대기실에 있는지, 코드가 맞는지 확인해 주세요.');
+        return;
+      }
+      net.game = room.game || 'onecard';
+      net.max = room.max || 4;
+      window.FB.put('/relay/' + code + '/seen/' + gid, Date.now()).catch(function () {});
+      return window.FB.put('/relay/' + code + '/in/' + gid + '/' + msgKey(), { t: 'join', name: net.myName });
+    }).then(function (r) {
+      if (r === undefined) return;
       net.mode = 'guest';
-      net.code = code;
-      ev('guest channel open');
-      try { ch.send(JSON.stringify({ t: 'join', name: net.myName })); } catch (e) {}
-    };
-    ch.onmessage = function (m) {
-      var msg = null;
-      try { msg = JSON.parse(m.data); } catch (e) { return; }
-      onHostData(msg);
-    };
-    pc.onconnectionstatechange = function () {
-      if (finished || st.open) return;
-      if (pc.connectionState === 'failed') {
-        finished = true;
-        cleanupGuest();
-        net.status = 'entry';
-        render();
-        failModal('연결이 막혔어요',
-          'P2P 연결에 실패했어요. 회사·학교 네트워크나 VPN에서 차단된 경우가 많습니다. 다른 네트워크(휴대폰 핫스팟 등)로 시도해 주세요.');
-      }
-    };
-    ch.onclose = function () {
-      if (net.status === 'room' || net.status === 'playing') {
-        net.status = 'entry';
-        net.state = null;
-        render();
-        failModal('연결이 끊겼어요', '방장이 방을 닫았거나 연결이 끊겼습니다.');
-      }
-    };
-
-    pc.createOffer().then(function (offer) {
-      return pc.setLocalDescription(offer);
-    }).then(function () {
-      return window.FB.put('/signals/' + code + '/' + gid, {
-        offer: { type: 'offer', sdp: pc.localDescription.sdp },
-        name: net.myName,
-        ts: Date.now()
-      });
-    }).then(function () {
-      ev('guest offer sent ' + code);
+      guestLink.open = true;
+      clearTimeout(guard);
+      startSeen();
       if (guestPoll) clearInterval(guestPoll);
-      guestPoll = setInterval(function () {
-        if (st.open || finished) return;
-        window.FB.get('/signals/' + code + '/' + gid).then(function (e) {
-          if (!e) return;
-          if (e.answer && !st.answered) {
-            st.answered = true;
-            pc.setRemoteDescription(new RTCSessionDescription(e.answer)).catch(function () {});
-          }
-          if (e.hostCand && e.hostCand.length > st.seen) {
-            for (var i = st.seen; i < e.hostCand.length; i++) {
-              pc.addIceCandidate(e.hostCand[i]).catch(function () {});
-            }
-            st.seen = e.hostCand.length;
-          }
-        }).catch(function () {});
-      }, 1000);
+      guestPoll = setInterval(guestPollOut, 550);
+      ev('guest join sent ' + code);
+      render();
     }).catch(function () {
-      finished = true;
-      cleanupGuest();
+      clearTimeout(guard);
       net.status = 'entry';
       render();
-      failModal('방에 들어가지 못했어요', '연결을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      failModal('방에 들어가지 못했어요', '서버에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
     });
+  }
+
+  /* 손님: 방장이 보낸 메시지 수거 */
+  var guestMisses = 0;
+  function guestPollOut() {
+    if (net.mode !== 'guest' || !net.code || !net.myId) return;
+    window.FB.get('/relay/' + net.code + '/out/' + net.myId).then(function (all) {
+      if (!all) {
+        guestMisses++;
+        if (guestMisses > 14) {
+          guestMisses = 0;
+          if (guestPoll) { clearInterval(guestPoll); guestPoll = null; }
+          if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
+          net.mode = 'idle'; net.status = 'entry'; net.state = null; net.priv = null; net.players = [];
+          guestLink = null;
+          render();
+          failModal('방이 닫혔어요', '방장이 방을 나갔거나 연결이 끊겼습니다. 새 방을 만들거나 다시 들어와 주세요.');
+        }
+        return;
+      }
+      guestMisses = 0;
+      Object.keys(all).sort().forEach(function (k) {
+        var m = all[k];
+        window.FB.del('/relay/' + net.code + '/out/' + net.myId + '/' + k).catch(function () {});
+        if (m) onHostData(m);
+      });
+    }).catch(function () {});
   }
 
   function onHostData(msg) {
@@ -937,8 +901,9 @@
       render();
       failModal('들어갈 수 없어요', msg.msg || '방장이 입장을 거절했습니다.');
       if (guestLink) {
-        try { guestLink.pc.close(); } catch (e) {}
-        window.FB.del('/signals/' + guestLink.code + '/' + guestLink.gid).catch(function () {});
+        window.FB.del('/relay/' + guestLink.code + '/in/' + guestLink.gid).catch(function () {});
+        window.FB.del('/relay/' + guestLink.code + '/out/' + guestLink.gid).catch(function () {});
+        window.FB.del('/relay/' + guestLink.code + '/seen/' + guestLink.gid).catch(function () {});
         guestLink = null;
       }
       if (guestPoll) { clearInterval(guestPoll); guestPoll = null; }
@@ -1627,15 +1592,16 @@
     net.priv = null;
     if (net.mode === 'host') {
       try { broadcast({ t: 'roomback', msg: '방장이 방을 닫았어요' }); } catch (e) {}
-      window.FB.del('/signals/' + net.code).catch(function () {});
-      Object.keys(hostPeers).forEach(function (g) {
-        try { if (hostPeers[g].pc) hostPeers[g].pc.close(); } catch (e) {}
-      });
-      hostPeers = {};
+      var closing = net.code;
       if (signalPoll) { clearInterval(signalPoll); signalPoll = null; }
+      setTimeout(function () {
+        if (window.FB && closing) window.FB.del('/relay/' + closing).catch(function () {});
+      }, 1200);
+      hostPeers = {};
     } else if (guestLink) {
-      try { if (guestLink.pc) guestLink.pc.close(); } catch (e) {}
-      window.FB.del('/signals/' + guestLink.code + '/' + guestLink.gid).catch(function () {});
+      window.FB.del('/relay/' + guestLink.code + '/in/' + guestLink.gid).catch(function () {});
+      window.FB.del('/relay/' + guestLink.code + '/out/' + guestLink.gid).catch(function () {});
+      window.FB.del('/relay/' + guestLink.code + '/seen/' + guestLink.gid).catch(function () {});
       guestLink = null;
       if (guestPoll) { clearInterval(guestPoll); guestPoll = null; }
     }
@@ -1675,9 +1641,10 @@
   window.addEventListener('pagehide', function () {
     if (net.mode === 'host' && net.code) {
       unpublishRoom();
-      window.FB.del('/signals/' + net.code).catch(function () {});
+      window.FB.del('/relay/' + net.code).catch(function () {});
     } else if (guestLink) {
-      window.FB.del('/signals/' + guestLink.code + '/' + guestLink.gid).catch(function () {});
+      window.FB.del('/relay/' + guestLink.code + '/in/' + guestLink.gid).catch(function () {});
+      window.FB.del('/relay/' + guestLink.code + '/seen/' + guestLink.gid).catch(function () {});
     }
   });
 
