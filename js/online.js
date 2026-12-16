@@ -883,15 +883,19 @@
     if (net.mode !== 'guest' || !net.code || !net.myId) return;
     window.FB.get('/relay/' + net.code + '/out/' + net.myId).then(function (all) {
       if (!all) {
+        /* 받을 메시지가 없는 것과 방이 사라진 것은 다르다 — 방 노드로 확인 */
         guestMisses++;
-        if (guestMisses > 14) {
-          guestMisses = 0;
-          if (guestPoll) { clearInterval(guestPoll); guestPoll = null; }
-          if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
-          net.mode = 'idle'; net.status = 'entry'; net.state = null; net.priv = null; net.players = [];
-          guestLink = null;
-          render();
-          failModal('방이 닫혔어요', '방장이 방을 나갔거나 연결이 끊겼습니다. 새 방을 만들거나 다시 들어와 주세요.');
+        if (guestMisses % 5 === 0) {
+          var codeNow = net.code;
+          window.FB.get('/relay/' + codeNow + '/room').then(function (room) {
+            if (room) return;
+            if (guestPoll) { clearInterval(guestPoll); guestPoll = null; }
+            if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
+            net.mode = 'idle'; net.status = 'entry'; net.state = null; net.priv = null; net.players = [];
+            guestLink = null;
+            render();
+            failModal('방이 닫혔어요', '방장이 방을 나갔거나 연결이 끊겼습니다. 새 방을 만들거나 다시 들어와 주세요.');
+          }).catch(function () {});
         }
         return;
       }
