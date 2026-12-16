@@ -2067,11 +2067,11 @@ main{ display: flex; width: 100%; }
 /* ── 상단 탭 (7개) ── */
 .tab{ display: inline-flex; align-items: center; gap: 5px; }
 .t-ico{ font-size: 13px; line-height: 1; }
-@media (max-width: 1080px){
+@media (max-width: 900px){
   .t-label{ display: none; }
   .tab{ padding: 7px 10px; }
 }
-@media (max-width: 1080px) and (min-width: 761px){
+@media (max-width: 900px) and (min-width: 761px){
   .tabs{ gap: 0; }
 }
 
