@@ -40,6 +40,12 @@
   var timers = [];
   var gameSeq = 0;       // 게임 식별자
   var appliedGid = 0;    // 계정에 이미 반영한 게임
+  var events = [];       // 연결 진단 로그
+  var keepAlive = null;
+  function ev(t) {
+    events.push(new Date().toISOString().slice(11, 23) + ' ' + t);
+    if (events.length > 60) events.shift();
+  }
 
   /* ══════════════ 유틸 ══════════════ */
   function esc(s) { return CG.esc(s); }
@@ -529,6 +535,7 @@
       peer.on('open', function () {
         opened = true;
         clearTimeout(guard);
+        ev('host open ' + id);
         net.peer = peer;
         net.mode = 'host';
         net.code = code;
@@ -541,9 +548,15 @@
         G = null;
         render();
         peer.on('connection', onGuestConn);
+        if (keepAlive) clearInterval(keepAlive);
+        keepAlive = setInterval(function () {
+          if (!net.peer) return;
+          try { if (net.peer.disconnected && !net.peer.destroyed) net.peer.reconnect(); } catch (e) {}
+        }, 4000);
       });
       peer.on('error', function (err) {
         clearTimeout(guard);
+        ev('host error ' + (err && err.type));
         try { peer.destroy(); } catch (e) {}
         if (!opened && err && err.type === 'unavailable-id' && tries < 4) { tries++; attempt(); return; }
         net.status = 'entry';
@@ -618,44 +631,88 @@
     net.status = 'connecting';
     render();
 
-    var peer = new Peer(undefined, { config: ICE, debug: 0 });
-    net.peer = peer;
-    var joined = false;
+    var hostId = 'cg-' + code.toLowerCase() + '-host';
+    var attempt = 0;
+    var MAX = 3;
+    var finished = false;
 
-    var guard = setTimeout(function () {
-      if (joined) return;
-      net.status = 'entry'; render();
-      failModal('방에 들어가지 못했어요', '연결 시간이 초과됐어요. 방 코드를 확인하고 다시 시도해 주세요.');
-      try { peer.destroy(); } catch (e) {}
-    }, 18000);
+    function giveUp(text) {
+      if (finished) return;
+      finished = true;
+      net.status = 'entry';
+      render();
+      failModal('방에 들어가지 못했어요', text);
+    }
 
-    peer.on('open', function () {
-      net.myId = peer.id;
-      var conn = peer.connect('cg-' + code.toLowerCase() + '-host', { reliable: true });
-      net.hostConn = conn;
-      conn.on('open', function () {
-        joined = true;
-        clearTimeout(guard);
-        net.mode = 'guest';
-        net.code = code;
-        conn.send({ t: 'join', name: net.myName });
+    function tryConnect() {
+      attempt++;
+      ev('guest attempt ' + attempt + ' → ' + hostId);
+      var peer;
+      try {
+        peer = new Peer(undefined, { config: ICE, debug: 0 });
+      } catch (e) {
+        giveUp('WebRTC를 시작할 수 없습니다.');
+        return;
+      }
+      net.peer = peer;
+      var settled = false;
+      var guard = setTimeout(function () {
+        if (settled || finished) return;
+        settled = true;
+        ev('guest timeout ' + attempt);
+        try { peer.destroy(); } catch (e) {}
+        if (attempt < MAX) { setTimeout(tryConnect, 600); return; }
+        giveUp('연결 시간이 초과됐어요. 방 코드를 확인하고 잠시 후 다시 시도해 주세요.');
+      }, 14000);
+
+      peer.on('open', function () {
+        ev('guest open ' + peer.id);
+        net.myId = peer.id;
+        var conn = peer.connect(hostId, { reliable: true });
+        net.hostConn = conn;
+        conn.on('open', function () {
+          if (finished) return;
+          settled = true;
+          clearTimeout(guard);
+          net.mode = 'guest';
+          net.code = code;
+          ev('guest conn open');
+          conn.send({ t: 'join', name: net.myName });
+        });
+        conn.on('data', onHostData);
+        conn.on('error', function (e) { ev('guest conn error ' + (e && e.type || e)); });
+        conn.on('close', function () {
+          if (net.status === 'room' || net.status === 'playing') {
+            net.status = 'entry';
+            net.state = null;
+            render();
+            failModal('연결이 끊겼어요', '방장이 방을 닫았거나 연결이 끊겼습니다.');
+          }
+        });
       });
-      conn.on('data', onHostData);
-      conn.on('close', function () {
-        if (net.status === 'room' || net.status === 'playing') {
-          net.status = 'entry';
-          net.state = null;
-          render();
-          failModal('연결이 끊겼어요', '방장이 방을 닫았거나 연결이 끊겼습니다.');
+
+      peer.on('error', function (err) {
+        ev('guest error ' + (err && err.type));
+        if (finished) return;
+        if (err && (err.type === 'peer-unavailable' || err.type === 'browser-incompatible')) {
+          settled = true;
+          clearTimeout(guard);
+          try { peer.destroy(); } catch (e) {}
+          giveUp(err.type === 'peer-unavailable'
+            ? '그 코드의 방을 찾을 수 없어요. 방장이 방을 닫았는지, 코드가 맞는지 확인해 주세요.'
+            : '이 브라우저에서는 WebRTC를 사용할 수 없어요.');
+          return;
         }
+        if (settled) return;
+        settled = true;
+        clearTimeout(guard);
+        try { peer.destroy(); } catch (e) {}
+        if (attempt < MAX) { setTimeout(tryConnect, 800); return; }
+        giveUp(errText(err));
       });
-    });
-    peer.on('error', function (err) {
-      clearTimeout(guard);
-      net.status = 'entry'; render();
-      failModal('방에 들어가지 못했어요', errText(err));
-      try { peer.destroy(); } catch (e) {}
-    });
+    }
+
+    tryConnect();
   }
 
   function onHostData(msg) {
@@ -1256,6 +1313,8 @@
 
   function leaveRoom() {
     clearTimers();
+    if (keepAlive) { clearInterval(keepAlive); keepAlive = null; }
+    ev('leave');
     G = null;
     net.state = null;
     net.hand = [];
@@ -1302,6 +1361,17 @@
       return m ? parseCode(decodeURIComponent(m[1])) : '';
     },
     status: function () { return { mode: net.mode, code: net.code, players: net.players.length, state: net.status }; },
+    _dbg: function () {
+      return {
+        mode: net.mode, status: net.status, code: net.code,
+        peerId: net.peer ? net.peer.id : null,
+        peerOpen: net.peer ? !!net.peer.open : null,
+        peerDisconnected: net.peer ? !!net.peer.disconnected : null,
+        conns: Object.keys(net.conns),
+        hostConnOpen: net.hostConn ? !!net.hostConn.open : null,
+        events: events.slice(-25)
+      };
+    },
     applyIdentity: function (acc) {
       if (acc && acc.nick && (net.status === 'entry' || net.status === 'connecting')) {
         net.myName = acc.nick;

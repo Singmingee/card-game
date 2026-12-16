@@ -103,10 +103,33 @@
         '<li><b>연습 힌트</b>를 켜면 내 패와 딜러 오픈 카드로 <b>정석(히트/스탠드/더블/스플릿)</b>을 알려 줍니다.</li>' +
         '<li><b>칩 +1,000</b>으로 부담 없이 계속 연습할 수 있습니다.</li>' +
         '</ul>' +
-        '<div class="rule-note">기록과 칩은 이 브라우저에 저장됩니다. 데스크톱에서는 <span class="kbd">H</span> 히트 · ' +
-        '<span class="kbd">S</span> 스탠드 · <span class="kbd">D</span> 더블 · <span class="kbd">Space</span> 딜.</div>' +
+        '<div class="rule-note">기록과 칩은 이 브라우저에 저장됩니다. 로그인한 계정에는 칩과 전적이 계정별로 저장됩니다.</div>' +
         '<div class="rule-actions"><button class="btn" id="ruleResetBj">기록 초기화</button></div>'
     }
+  };
+
+  RULES.online = {
+    title: '온라인 친구 대전',
+    body:
+      '<h3>방 만들기</h3><ul>' +
+      '<li>닉네임을 적고 <b>게임(원카드 / 블랙잭)</b>과 <b>최대 인원(2·4·6·8명)</b>을 고른 뒤 <b>방 만들기</b>를 누릅니다.</li>' +
+      '<li>만들어지면 <b>방 코드</b>(예: CG-7K2P)와 <b>초대 링크</b>가 나옵니다. 링크를 복사해 친구에게 보내면 한 번에 들어옵니다.</li>' +
+      '<li>친구는 링크를 열거나, 방 코드와 닉네임을 입력해 입장합니다.</li>' +
+      '</ul>' +
+      '<h3>대기실</h3><ul>' +
+      '<li>접속한 친구와 빈 자리가 표시됩니다. 방장이 <b>게임 시작</b>을 누르면 모두 함께 시작합니다.</li>' +
+      '<li>방장이 나가면 방이 닫히고, 게임 중에 한 명이 나가면 그 판은 종료되어 대기실로 돌아옵니다.</li>' +
+      '</ul>' +
+      '<h3>원카드 온라인</h3><ul>' +
+      '<li>2~8명이 같은 규칙으로 겨룹니다. 5명 이상이면 자동으로 <b>2덱(108장)</b>으로 진행합니다.</li>' +
+      '<li>공격 누적·7 무늬 선택·J 점프·Q 반전·원카드! 선언까지 모두 방장이 판정하고, 내 손패는 나에게만 보입니다.</li>' +
+      '</ul>' +
+      '<h3>블랙잭 온라인</h3><ul>' +
+      '<li>모두 각자 칩을 베팅하고, 방장이 딜을 시작합니다. 순서대로 히트·스탠드·더블·스플릿을 진행하고 딜러가 마지막에 카드를 받습니다.</li>' +
+      '<li>라운드가 끝나면 칩 순위와 승패가 표시됩니다. 다음 라운드는 방장이 시작합니다.</li>' +
+      '</ul>' +
+      '<div class="rule-note">연결은 WebRTC(P2P)로 이루어지고 카드 정보는 방장이 판정해 각자에게 나눠 줍니다. ' +
+      '계정 데이터는 현재 브라우저에 저장되며, 로그인 상태면 온라인 결과도 내 계정 칩·전적에 반영됩니다.</div>'
   };
 
   function lobbyRulesBody() {
@@ -114,9 +137,10 @@
       '<li><b>원카드</b> — 민수(공격형) · 지은(신중형) · 도윤(눈치형)과 1:1, 3인, 4인으로 겨룹니다.</li>' +
       '<li><b>블랙잭</b> — AI 2~3명이 같은 테이블에 앉아 각자 칩을 걸고 순위를 겨룹니다.</li>' +
       '</ul>' +
+      '<h3>온라인 친구 대전</h3><ul><li>방 코드나 초대 링크로 친구를 불러 2~8명이 함께 플레이합니다.</li></ul>' +
       '<h3>이동</h3><ul><li>상단 탭에서 언제든 게임을 바꿀 수 있고, 로고를 누르면 로비로 돌아옵니다.</li></ul>' +
       '<div class="rule-actions"><button class="btn" id="ruleGoOnecard">원카드 규칙</button>' +
-      '<button class="btn" id="ruleGoBj">블랙잭 규칙</button></div>';
+      '<button class="btn" id="ruleGoBj">블랙잭 규칙</button><button class="btn" id="ruleGoOnline">온라인 규칙</button></div>';
   }
 
   function wireRules(root) {
@@ -140,6 +164,8 @@
     if (goOc) goOc.addEventListener('click', function () { CG.closeModal(); openRules('onecard'); });
     var goBj = root.querySelector('#ruleGoBj');
     if (goBj) goBj.addEventListener('click', function () { CG.closeModal(); openRules('blackjack'); });
+    var goOn = root.querySelector('#ruleGoOnline');
+    if (goOn) goOn.addEventListener('click', function () { CG.closeModal(); openRules('online'); });
   }
 
   function openRules(key) {
@@ -155,7 +181,8 @@
 
   CG.openRules = openRules;
   updateLobby();
-  show('lobby');
+  var inviteRoom = /[?&]room=/.test(location.search);
+  show(inviteRoom ? 'online' : 'lobby');
 
   if (window.Online && window.Online.applyIdentity && window.Account) {
     window.Online.applyIdentity(window.Account.current());
