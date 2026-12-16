@@ -12,8 +12,15 @@
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:global.stun.twilio.com:3478' }
-    ]
+      { urls: 'stun:global.stun.twilio.com:3478' },
+      // 릴레이(TURN) — 회사·학교·모바일망처럼 P2P 직접 연결이 막히는 환경 대비
+      {
+        urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443'],
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
+    ],
+    iceCandidatePoolSize: 4
   };
 
   var net = {
