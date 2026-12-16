@@ -673,7 +673,7 @@
     window.FB.del(signalPath()).catch(function () {});
     startPublish();
     if (signalPoll) clearInterval(signalPoll);
-    signalPoll = setInterval(hostSignalPoll, 1200);
+    signalPoll = setInterval(hostSignalPoll, 900);
     render();
   }
 
@@ -795,7 +795,7 @@
       render();
       failModal('방에 들어가지 못했어요',
         '방장이 응답하지 않아요. 방 코드를 확인하고, 방장이 대기실에 있는지 확인해 주세요.');
-    }, 16000);
+    }, 45000);
 
     function cleanupGuest() {
       clearTimeout(guard);
@@ -827,6 +827,17 @@
       var msg = null;
       try { msg = JSON.parse(m.data); } catch (e) { return; }
       onHostData(msg);
+    };
+    pc.onconnectionstatechange = function () {
+      if (finished || st.open) return;
+      if (pc.connectionState === 'failed') {
+        finished = true;
+        cleanupGuest();
+        net.status = 'entry';
+        render();
+        failModal('연결이 막혔어요',
+          'P2P 연결에 실패했어요. 회사·학교 네트워크나 VPN에서 차단된 경우가 많습니다. 다른 네트워크(휴대폰 핫스팟 등)로 시도해 주세요.');
+      }
     };
     ch.onclose = function () {
       if (net.status === 'room' || net.status === 'playing') {
