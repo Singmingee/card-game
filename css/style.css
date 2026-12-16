@@ -25,11 +25,12 @@
   --card-w: 56px;
   --card-h: 79px;
   --radius: 20px;
+  --topbar-h: 56px;
   color-scheme: dark;
 }
 
 @media (min-width: 760px){
-  :root{ --card-w: 72px; --card-h: 101px; }
+  :root{ --card-w: 72px; --card-h: 101px; --topbar-h: 62px; }
 }
 @media (min-width: 1180px){
   :root{ --card-w: 82px; --card-h: 115px; }
@@ -54,6 +55,8 @@ body{
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 h1,h2,h3,p{ margin: 0; }
@@ -67,7 +70,7 @@ button{ font: inherit; color: inherit; }
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 56px;
+  height: var(--topbar-h);
   padding: 0 12px;
   padding-top: env(safe-area-inset-top);
   background: rgba(5,13,11,.72);
@@ -166,7 +169,7 @@ main{ display: flex; width: 100%; }
   display: flex;
   flex-direction: column;
   gap: 10px;
-  height: calc(100dvh - 56px - env(safe-area-inset-top));
+  height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top));
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -184,7 +187,7 @@ main{ display: flex; width: 100%; }
   display: flex;
   flex-direction: column;
   gap: clamp(20px, 4vw, 36px);
-  min-height: calc(100dvh - 56px);
+  min-height: calc(100dvh - var(--topbar-h));
   justify-content: center;
 }
 
@@ -1291,7 +1294,7 @@ main{ display: flex; width: 100%; }
 
 /* ───────────────────────── 데스크톱 보정 ───────────────────────── */
 @media (min-width: 760px){
-  .topbar{ height: 62px; padding: 0 20px; }
+  .topbar{ padding: 0 20px; }
   .shell{ padding: 16px 20px calc(20px + env(safe-area-inset-bottom)); gap: 14px; }
   .felt{ padding: 18px; border-radius: 28px; }
   .oc-opponents{ gap: 14px; }
