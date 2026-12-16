@@ -2826,6 +2826,7 @@ main{ display: flex; width: 100%; }
 .mf-chat{
   flex: 1 1 auto;
   min-height: 90px;
+  max-height: 44vh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -2835,6 +2836,15 @@ main{ display: flex; width: 100%; }
   background: rgba(0,0,0,.3);
   border: 1px solid var(--line);
 }
+.mf-msg{
+  align-self: flex-start;
+  max-width: 92%;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.045);
+}
+.mf-msg.me{ background: rgba(232,198,124,.12); }
+.mf-msg.me span{ color: #f6ecd2; }
 .mf-sys{ font-size: 10.5px; color: var(--muted-2); text-align: center; }
 .mf-msg{ display: flex; gap: 6px; font-size: 12px; line-height: 1.4; }
 .mf-msg b{ color: var(--gold); flex: 0 0 auto; font-size: 11px; }
