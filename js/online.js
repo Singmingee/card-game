@@ -703,9 +703,10 @@
     G = null;
     ev('host room ' + net.code);
 
-    window.FB.del(relayPath()).catch(function () {});
-    window.FB.put(relayPath('/room'), {
-      code: net.code, hostName: net.myName, game: net.game, max: net.max, createdAt: Date.now()
+    window.FB.del(relayPath()).then(function () {
+      return window.FB.put(relayPath('/room'), {
+        code: net.code, hostName: net.myName, game: net.game, max: net.max, createdAt: Date.now()
+      });
     }).catch(function () {});
     startPublish();
     if (signalPoll) clearInterval(signalPoll);
@@ -835,7 +836,17 @@
       }, 5000);
     }
 
-    window.FB.get('/relay/' + code + '/room').then(function (room) {
+    var tries = 0;
+    function fetchRoom() {
+      return window.FB.get('/relay/' + code + '/room').then(function (room) {
+        if (!room && tries++ < 4) {
+          return new Promise(function (res) { setTimeout(res, 700); }).then(fetchRoom);
+        }
+        return room;
+      });
+    }
+
+    fetchRoom().then(function (room) {
       if (!room) {
         clearTimeout(guard);
         net.status = 'entry';
